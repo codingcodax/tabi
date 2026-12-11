@@ -1,0 +1,72 @@
+import { sql } from 'drizzle-orm';
+
+import type { Database } from './database';
+import type { Migration } from './migrations';
+import { MIGRATIONS } from './migrations';
+
+/** Bookkeeping table recording which migrations have run on this database. */
+export const MIGRATION_TABLE = '__app_migrations';
+
+/**
+ * Ensures the migration bookkeeping table exists and returns the migrations
+ * that have not run yet, in order.
+ *
+ * Reading the pending set before applying anything is what lets a caller take a
+ * safety snapshot of an existing database right before an upgrade. It is also
+ * usable to count how many migrations have already been applied.
+ */
+export const readPendingMigrations = (
+	database: Database,
+	pending: readonly Migration[] = MIGRATIONS
+): Migration[] => {
+	database.run(
+		sql.raw(
+			`CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (id text PRIMARY KEY NOT NULL, applied_at text NOT NULL)`
+		)
+	);
+	const applied = new Set(
+		database
+			.all<{ id: string }>(sql.raw(`SELECT id FROM ${MIGRATION_TABLE}`))
+			.map((row) => row.id)
+	);
+	return pending.filter((migration) => !applied.has(migration.id));
+};
+
+/**
+ * Applies every migration that has not run yet, in order.
+ *
+ * Each migration runs in its own transaction, so a failure leaves the database
+ * exactly as it was — the failed migration is not recorded and no partial DDL
+ * survives. That is what lets startup show recovery and retry without ever
+ * erasing data. Re-running against an up-to-date database is a no-op.
+ *
+ * A migration that sets `disableForeignKeys` runs with the connection's foreign
+ * keys pragma off and the flag restored afterwards, so a table rebuild can drop
+ * the table other rows reference without those rows blocking it. The pragma is
+ * connection-level, and the whole run is synchronous on one connection, so no
+ * other statement sees the change.
+ */
+export const applyMigrations = (
+	database: Database,
+	pending: readonly Migration[] = MIGRATIONS
+): void => {
+	for (const migration of readPendingMigrations(database, pending)) {
+		if (migration.disableForeignKeys) {
+			database.run(sql.raw('PRAGMA foreign_keys = OFF'));
+		}
+		try {
+			database.transaction((tx) => {
+				for (const statement of migration.statements) {
+					tx.run(sql.raw(statement));
+				}
+				tx.run(
+					sql`INSERT INTO ${sql.raw(MIGRATION_TABLE)} (id, applied_at) VALUES (${migration.id}, ${new Date().toISOString()})`
+				);
+			});
+		} finally {
+			if (migration.disableForeignKeys) {
+				database.run(sql.raw('PRAGMA foreign_keys = ON'));
+			}
+		}
+	}
+};
