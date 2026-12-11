@@ -2,12 +2,10 @@ import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { openDatabaseSync } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
+import { DATABASE_NAME } from './client-name';
 import type { DatabaseHandle } from './database';
 import { applyConnectionPragmas } from './pragmas';
 import { schema } from './schema';
-
-/** The persisted database file name; the app owns exactly one. */
-export const DATABASE_NAME = 'app.db';
 
 /** Closes a handle's connection; a failure is logged, never thrown. */
 export const closeDatabase = (handle: DatabaseHandle): void => {

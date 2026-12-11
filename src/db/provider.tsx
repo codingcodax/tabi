@@ -1,10 +1,10 @@
-import { Button, Spinner, Text } from 'panelui-native';
+import * as SplashScreen from 'expo-splash-screen';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { Uniwind } from 'uniwind';
 
-import { copy } from '@/copy/es-mx';
+import { LoadingState } from '@/components/loading-state';
+import { RecoveryState } from '@/components/recovery-state';
 import { closeDatabase, openDatabaseClient } from '@/db/client';
 import { DatabaseContext } from '@/db/context';
 import type { DatabaseHandle } from '@/db/database';
@@ -27,8 +27,8 @@ type DatabaseState =
  * it is resolved, and retry re-runs the same open-and-migrate without ever
  * resetting the file.
  *
- * The loading and error UI below is a minimal inline boot surface; Phase 3
- * replaces it with the shared state wrappers.
+ * Both terminal states hide the splash screen, so a database that will not
+ * open can never leave the splash covering the recovery screen.
  */
 export const DatabaseProvider = ({ children }: { children: ReactNode }) => {
 	const [state, setState] = useState<DatabaseState>({ status: 'loading' });
@@ -82,28 +82,22 @@ export const DatabaseProvider = ({ children }: { children: ReactNode }) => {
 
 	const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
+	// Ready and error are both terminal for this attempt: neither may leave
+	// the splash up over the screen it resolved to.
+	useEffect(() => {
+		if (state.status !== 'loading') {
+			SplashScreen.hideAsync().catch((warning) => {
+				console.warn('Failed to hide the splash screen', warning);
+			});
+		}
+	}, [state.status]);
+
 	if (state.status === 'loading') {
-		return (
-			<View className='bg-background flex-1 items-center justify-center gap-4 px-6'>
-				<Spinner label={copy.states.loadingLabel} />
-			</View>
-		);
+		return <LoadingState />;
 	}
 
 	if (state.status === 'error') {
-		return (
-			<View className='bg-background flex-1 items-center justify-center gap-2 px-6'>
-				<Text accessibilityRole='header' size='xl' weight='semibold'>
-					{copy.states.recoveryTitle}
-				</Text>
-				<Text className='text-center' muted>
-					{copy.states.recoveryDescription}
-				</Text>
-				<Button className='mt-4' fullWidth onPress={retry}>
-					{copy.states.recoveryAction}
-				</Button>
-			</View>
-		);
+		return <RecoveryState error={state.error} onRetry={retry} />;
 	}
 
 	return (

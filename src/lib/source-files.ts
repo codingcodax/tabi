@@ -1,0 +1,17 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Every TypeScript source file under `directory`, tests and fixtures excluded. */
+export function sourceFiles(directory: string): string[] {
+	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+		if (entry.isDirectory()) {
+			return entry.name === 'fixtures'
+				? []
+				: sourceFiles(join(directory, entry.name));
+		}
+		if (!/\.tsx?$/u.test(entry.name) || entry.name.endsWith('.test.ts')) {
+			return [];
+		}
+		return [join(directory, entry.name)];
+	});
+}
