@@ -7,7 +7,8 @@
     "src/**/*.test.ts",
     "src/**/__tests__/**/*.ts",
     "__tests__/**/*.ts",
-    "scripts/**/*.test.ts"
+    "scripts/**/*.test.ts",
+    "plugins/**/*.test.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

@@ -11,6 +11,8 @@
     "dev:android": "expo start --android",
     "dev:ios": "expo start --ios",
     "fix": "ultracite fix",
+    "release:bump": "bun scripts/release/version.ts bump",
+    "release:check": "bun scripts/release/version.ts check",
     "test": "bun test",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "verify": "bun run verify:fast && bun test",
