@@ -30,9 +30,28 @@ export const copy = {
 		version: 'versión',
 	},
 	items: {
+		actions: {
+			delete: 'Eliminar',
+			edit: 'Editar',
+			new: 'Nuevo elemento',
+		},
+		deleteConfirm: {
+			body: 'Se eliminará de forma permanente. Esta acción no se puede deshacer.',
+			cancel: 'Cancelar',
+			confirm: 'Eliminar',
+			title: '¿Eliminar este elemento?',
+		},
+		detail: {
+			createdLabel: 'Creado',
+			noteEmpty: 'Sin nota',
+			noteLabel: 'Nota',
+			notFoundBody: 'Puede que el elemento ya no exista.',
+			notFoundTitle: 'No encontramos ese elemento.',
+			updatedLabel: 'Actualizado',
+		},
 		detailTitle: 'Detalle del elemento',
 		editTitle: 'Editar elemento',
-		emptyBody: 'Crea tu primer elemento con el botón flotante.',
+		emptyBody: 'Crea tu primer elemento para empezar.',
 		emptyTitle: 'Sin elementos todavía',
 		errors: {
 			duplicateItemName: 'Ya tienes un elemento con ese nombre.',
@@ -41,12 +60,15 @@ export const copy = {
 			unexpected: 'No pudimos guardar el elemento. Intenta de nuevo.',
 		} satisfies Record<ItemErrorCode | 'unexpected', string>,
 		fabNew: 'Nuevo elemento',
-		newTitle: 'Nuevo elemento',
-		placeholders: {
-			detail: 'El detalle del elemento llegará pronto.',
-			edit: 'La edición del elemento llegará pronto.',
-			new: 'La creación de elementos llegará pronto.',
+		form: {
+			cancel: 'Cancelar',
+			nameLabel: 'Nombre',
+			namePlaceholder: 'Ej.: Llaves de la casa',
+			noteLabel: 'Nota',
+			notePlaceholder: 'Agrega un detalle que quieras recordar…',
+			save: 'Guardar',
 		},
+		newTitle: 'Nuevo elemento',
 		title: 'Elementos',
 	},
 	settings: {

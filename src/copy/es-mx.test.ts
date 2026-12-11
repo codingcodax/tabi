@@ -28,7 +28,8 @@ describe('copy', () => {
 		expect(copy.tabs.items).toBeTruthy();
 		expect(copy.welcome.cta).toBeTruthy();
 		expect(copy.settings.appearance.options.system).toBeTruthy();
-		expect(copy.items.placeholders.new).toBeTruthy();
+		expect(copy.items.form.save).toBeTruthy();
+		expect(copy.items.detail.notFoundTitle).toBeTruthy();
 		expect(copy.a11y.back).toBeTruthy();
 	});
 });

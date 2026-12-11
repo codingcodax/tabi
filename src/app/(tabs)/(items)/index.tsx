@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { Button } from 'panelui-native/components/button';
 import { EmptyState } from 'panelui-native/components/empty-state';
 import { Frame } from 'panelui-native/components/frame';
 import { PlusIcon } from 'panelui-native/icons';
@@ -18,8 +19,8 @@ import { itemDetailHref, newItemHref } from '@/navigation/item-routes';
  * Elementos: every Item by name, newest first, from the live read.
  *
  * Loading, failure and the empty list each get their own surface; a row
- * press opens the item's detail, and the floating button opens the new
- * form. The forms themselves are Phase 4 placeholders for now.
+ * press opens the item's detail, and the floating button — or the empty
+ * state's action — opens the new form.
  */
 const ItemsScreen = () => {
 	const router = useRouter();
@@ -65,6 +66,9 @@ const ItemsScreen = () => {
 						{copy.items.emptyBody}
 					</EmptyState.Description>
 				</EmptyState.Header>
+				<EmptyState.Content>
+					<Button onPress={openNew}>{copy.items.actions.new}</Button>
+				</EmptyState.Content>
 			</EmptyState>
 		);
 	} else {
