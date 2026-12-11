@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "ignoreUnknown": false,
+    "includes": ["!node_modules", "!.expo", "!.github", "!uniwind-types.d.ts"]
+  },
+  "formatter": { "enabled": true },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "performance": { "useTopLevelRegex": "off" },
+      "suspicious": { "noArrayIndexKey": "off" },
+      "complexity": { "noExcessiveCognitiveComplexity": "off" },
+      "style": {
+        "noNestedTernary": "off",
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "options": { "style": "type" }
+        }
+      },
+      "preset": "recommended"
+    }
+  },
+  "css": { "formatter": { "quoteStyle": "single" } },
+  "overrides": [
+    {
+      // Metro loads this config with `require` and `__dirname`, so it must stay
+      // CommonJS; `import.meta.dirname` would turn the file into an ES module.
+      "includes": ["metro.config.js"],
+      "linter": {
+        "rules": { "correctness": { "noGlobalDirnameFilename": "off" } }
+      }
+    }
+  ],
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "single",
+      "indentStyle": "tab",
+      "indentWidth": 2
+    },
+    // React Native defines `__DEV__` at runtime; Biome only knows browser and
+    // Node globals by default.
+    "globals": ["__DEV__"]
+  },
+
+  "extends": ["ultracite/biome/core", "ultracite/biome/react"]
+}

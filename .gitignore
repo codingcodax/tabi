@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+/android
+/ios
+*.jks
+*.keystore
+keystore.properties
+.env*.local
+*.tsbuildinfo
+drizzle-scratch/

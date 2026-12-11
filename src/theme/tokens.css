@@ -1,0 +1,152 @@
+/*
+ * Tabi's semantic colours: one declaration site. Imported after
+ * panelui-native/theme.css so these win.
+ */
+
+@theme {
+  --color-identity: unset;
+  --color-identity-ink: unset;
+  --color-identity-foreground: unset;
+  --color-identity-soft: unset;
+  --color-identity-border: unset;
+
+  --color-primary-border: unset;
+  --color-destructive-border: unset;
+  --color-success-border: unset;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #ffffff;
+      --color-foreground: #1f2933;
+
+      --color-card: #ffffff;
+      --color-card-foreground: #1f2933;
+
+      --color-popover: #ffffff;
+      --color-popover-foreground: #1f2933;
+
+      --color-overlay: #ffffff;
+      --color-overlay-foreground: #1f2933;
+      --color-inset: rgba(0, 0, 0, 0.035);
+
+      --color-primary: #0077be;
+      --color-primary-foreground: #ffffff;
+      --color-primary-border: rgba(0, 119, 190, 0.32);
+
+      --color-identity: #0093e5;
+      --color-identity-ink: #0077be;
+      --color-identity-foreground: #ffffff;
+      --color-identity-soft: rgba(0, 147, 229, 0.1);
+      --color-identity-border: rgba(0, 147, 229, 0.32);
+
+      --color-secondary: rgba(31, 41, 51, 0.06);
+      --color-secondary-foreground: #1f2933;
+
+      --color-muted: rgba(31, 41, 51, 0.06);
+      --color-muted-foreground: #5b6b77;
+
+      --color-accent: rgba(0, 147, 229, 0.1);
+      --color-accent-foreground: #1f2933;
+
+      --color-border: rgba(31, 41, 51, 0.1);
+      --color-input: rgba(31, 41, 51, 0.12);
+      --color-ring: #0093e5;
+
+      --color-surface: #f4f7f9;
+      --color-surface-secondary: #ebf0f3;
+      --color-surface-tertiary: #e1e8ec;
+      --color-skeleton: rgba(0, 0, 0, 0.1);
+
+      --color-success: #0e7b5f;
+      --color-success-foreground: #0a5c47;
+      --color-success-soft: rgba(14, 123, 95, 0.1);
+      --color-success-subtle: rgba(14, 123, 95, 0.08);
+      --color-success-border: rgba(14, 123, 95, 0.32);
+
+      --color-warning: #a15c00;
+      --color-warning-foreground: #7a4500;
+      --color-warning-soft: rgba(161, 92, 0, 0.1);
+      --color-warning-subtle: rgba(161, 92, 0, 0.08);
+
+      --color-destructive: #c2372c;
+      --color-destructive-foreground: #99241c;
+      --color-destructive-solid-foreground: #ffffff;
+      --color-destructive-soft: rgba(194, 55, 44, 0.1);
+      --color-destructive-subtle: rgba(194, 55, 44, 0.08);
+      --color-destructive-border: rgba(194, 55, 44, 0.32);
+
+      --color-info: #0093e5;
+      --color-info-foreground: #0077be;
+      --color-info-soft: rgba(0, 147, 229, 0.1);
+      --color-info-subtle: rgba(0, 147, 229, 0.08);
+    }
+
+    @variant dark {
+      --color-background: #101619;
+      --color-foreground: #e4ebf0;
+
+      --color-card: #161e23;
+      --color-card-foreground: #e4ebf0;
+
+      --color-popover: #1a2329;
+      --color-popover-foreground: #e4ebf0;
+
+      --color-overlay: #1f2930;
+      --color-overlay-foreground: #e4ebf0;
+      --color-inset: rgba(0, 0, 0, 0.22);
+
+      --color-primary: #0077be;
+      --color-primary-foreground: #ffffff;
+      --color-primary-border: rgba(53, 169, 240, 0.36);
+
+      --color-identity: #35a9f0;
+      --color-identity-ink: #6fb9e8;
+      --color-identity-foreground: #ffffff;
+      --color-identity-soft: rgba(53, 169, 240, 0.14);
+      --color-identity-border: rgba(53, 169, 240, 0.36);
+
+      --color-secondary: rgba(255, 255, 255, 0.08);
+      --color-secondary-foreground: #e4ebf0;
+
+      --color-muted: rgba(255, 255, 255, 0.08);
+      --color-muted-foreground: #8a9ca8;
+
+      --color-accent: rgba(53, 169, 240, 0.14);
+      --color-accent-foreground: #e4ebf0;
+
+      --color-border: rgba(255, 255, 255, 0.1);
+      --color-input: rgba(255, 255, 255, 0.14);
+      --color-ring: #35a9f0;
+
+      --color-surface: #12191e;
+      --color-surface-secondary: #182127;
+      --color-surface-tertiary: #1e282f;
+      --color-skeleton: rgba(255, 255, 255, 0.1);
+
+      --color-success: #3dbb96;
+      --color-success-foreground: #6ad3b4;
+      --color-success-soft: rgba(61, 187, 150, 0.12);
+      --color-success-subtle: rgba(61, 187, 150, 0.1);
+      --color-success-border: rgba(61, 187, 150, 0.36);
+
+      --color-warning: #d08a2e;
+      --color-warning-foreground: #e8a955;
+      --color-warning-soft: rgba(208, 138, 46, 0.12);
+      --color-warning-subtle: rgba(208, 138, 46, 0.1);
+
+      --color-destructive: #f15757;
+      --color-destructive-foreground: #f87171;
+      --color-destructive-solid-foreground: #171717;
+      --color-destructive-soft: rgba(241, 87, 87, 0.12);
+      --color-destructive-subtle: rgba(241, 87, 87, 0.1);
+      --color-destructive-border: rgba(241, 87, 87, 0.36);
+
+      --color-info: #35a9f0;
+      --color-info-foreground: #7cc7f2;
+      --color-info-soft: rgba(53, 169, 240, 0.12);
+      --color-info-subtle: rgba(53, 169, 240, 0.1);
+    }
+  }
+}
