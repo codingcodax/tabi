@@ -4,13 +4,17 @@ import type { Database } from '@/db/database';
 import type { AppSettings } from '@/db/schema/settings';
 import { appSettings, SETTINGS_ID } from '@/db/schema/settings';
 
-/** Reads the settings row directly, for synchronous callers and tests. */
-export const readSettings = (database: Database): AppSettings | undefined =>
+/** The singleton settings row, as a reactive query. */
+export const settingsQuery = (database: Database) =>
 	database
 		.select()
 		.from(appSettings)
 		.where(eq(appSettings.id, SETTINGS_ID))
-		.get();
+		.limit(1);
+
+/** Reads the settings row directly, for synchronous callers and tests. */
+export const readSettings = (database: Database): AppSettings | undefined =>
+	settingsQuery(database).get();
 
 /**
  * Ensures the singleton settings row exists, inserting it with column defaults

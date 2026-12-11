@@ -43,4 +43,17 @@ export const MIGRATIONS: readonly Migration[] = [
 )`,
 		],
 	},
+	{
+		id: '0001_create_item',
+		statements: [
+			`CREATE TABLE \`item\` (
+	\`created_at\` text NOT NULL,
+	\`id\` text PRIMARY KEY NOT NULL,
+	\`name\` text NOT NULL,
+	\`note\` text,
+	\`updated_at\` text NOT NULL
+)`,
+			'CREATE UNIQUE INDEX `item_name_unique` ON `item` ("name" COLLATE NOCASE)',
+		],
+	},
 ];

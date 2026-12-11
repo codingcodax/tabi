@@ -1,3 +1,4 @@
+import { items } from './item';
 import { appSettings } from './settings';
 
 /**
@@ -6,6 +7,7 @@ import { appSettings } from './settings';
  */
 export const schema = {
 	appSettings,
+	items,
 };
 
 export type Schema = typeof schema;
