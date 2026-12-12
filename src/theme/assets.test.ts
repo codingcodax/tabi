@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { readPalette } from '@/theme/palette-reader';
+import { readTokens } from '@/theme/tokens-reader';
 
 const REPO_ROOT = join(import.meta.dir, '../..');
 const TOKENS = join(import.meta.dir, 'tokens.css');
@@ -72,7 +72,7 @@ function pngSize(path: string): { width: number; height: number } {
 
 /** A light token value from the stylesheet, failing when it is undefined. */
 function lightToken(token: string): string {
-	const value = readPalette(readFileSync(TOKENS, 'utf8')).light.get(token);
+	const value = readTokens(readFileSync(TOKENS, 'utf8')).light.get(token);
 
 	if (value === undefined) {
 		throw new Error(`${token} is undefined`);

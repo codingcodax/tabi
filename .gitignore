@@ -10,3 +10,7 @@ keystore.properties
 .env*.local
 *.tsbuildinfo
 drizzle-scratch/
+scripts/seed/fixtures/*.db
+scripts/seed/fixtures/*.db-journal
+scripts/seed/fixtures/*.db-wal
+scripts/seed/fixtures/*.db-shm

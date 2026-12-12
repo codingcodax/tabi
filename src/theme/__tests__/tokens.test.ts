@@ -5,15 +5,15 @@ import { join } from 'node:path';
 import { contrastTextColor } from '@/lib/contrast';
 import { sourceFiles } from '@/lib/source-files';
 
-import { block, declarations, readPalette } from '../palette-reader';
+import { block, declarations, readTokens } from '../tokens-reader';
 
 const SRC_ROOT = join(import.meta.dir, '../..');
 const TOKENS = join(import.meta.dir, '../tokens.css');
 const PANEL_THEME = join(SRC_ROOT, '../node_modules/panelui-native/theme.css');
 
 /** The token stylesheet, read once. */
-function palette(): ReturnType<typeof readPalette> {
-	return readPalette(readFileSync(TOKENS, 'utf8'));
+function tokens(): ReturnType<typeof readTokens> {
+	return readTokens(readFileSync(TOKENS, 'utf8'));
 }
 
 /** The value `token` resolves to in `values`, failing when it is undefined. */
@@ -137,8 +137,8 @@ function consumedTokens(): Set<string> {
 describe('the palette', () => {
 	test('defines every colour token the app consumes in both themes', () => {
 		const themes = [
-			['light', palette().light],
-			['dark', palette().dark],
+			['light', tokens().light],
+			['dark', tokens().dark],
 		] as const;
 
 		for (const [theme, values] of themes) {
@@ -151,8 +151,8 @@ describe('the palette', () => {
 	});
 
 	test('defines the same tokens in light and dark', () => {
-		const light = new Set(palette().light.keys());
-		const dark = new Set(palette().dark.keys());
+		const light = new Set(tokens().light.keys());
+		const dark = new Set(tokens().dark.keys());
 		const asymmetric = [
 			...[...light]
 				.filter((token) => !dark.has(token))
@@ -168,7 +168,7 @@ describe('the palette', () => {
 	test('anchors a utility for every palette token the panel library does not define', () => {
 		const known = panelVocabulary();
 		const anchors = appAnchors();
-		const { light, dark } = palette();
+		const { light, dark } = tokens();
 		const missing = [...new Set([...light.keys(), ...dark.keys()])].filter(
 			(token) =>
 				token.startsWith('--color-') && !known.has(token) && !anchors.has(token)
@@ -192,7 +192,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps ink on ground at 7:1 or better', () => {
-		const values = palette().light;
+		const values = tokens().light;
 
 		expect(
 			contrastRatio(
@@ -203,7 +203,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps secondary text on ground at 4.5:1 or better', () => {
-		const values = palette().light;
+		const values = tokens().light;
 
 		expect(
 			contrastRatio(
@@ -214,7 +214,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps identity ink on white at 4.5:1 or better', () => {
-		const values = palette().light;
+		const values = tokens().light;
 
 		expect(
 			contrastRatio(
@@ -225,7 +225,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps white on primary at 4.5:1 or better', () => {
-		const values = palette().light;
+		const values = tokens().light;
 
 		expect(
 			contrastRatio(
@@ -236,7 +236,7 @@ describe('the palette', () => {
 	});
 
 	test('picks readable ink for the primary swatch', () => {
-		const values = palette().light;
+		const values = tokens().light;
 
 		expect(contrastTextColor(against(values, '--color-primary'))).toBe(
 			'#fafafa'
@@ -244,7 +244,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps dark ink on the dark ground and card at 7:1 or better', () => {
-		const values = palette().dark;
+		const values = tokens().dark;
 
 		for (const ground of ['--color-background', '--color-card']) {
 			expect(
@@ -257,7 +257,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps dark secondary text on the dark ground and card at 4.5:1 or better', () => {
-		const values = palette().dark;
+		const values = tokens().dark;
 
 		for (const ground of ['--color-background', '--color-card']) {
 			expect(
@@ -270,7 +270,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps dark identity ink on the dark ground at 4.5:1 or better', () => {
-		const values = palette().dark;
+		const values = tokens().dark;
 
 		expect(
 			contrastRatio(
@@ -281,7 +281,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps white on dark primary at 4.5:1 or better', () => {
-		const values = palette().dark;
+		const values = tokens().dark;
 
 		expect(
 			contrastRatio(
@@ -292,7 +292,7 @@ describe('the palette', () => {
 	});
 
 	test('keeps success, warning and error distinguishable from the action blue in dark', () => {
-		const values = palette().dark;
+		const values = tokens().dark;
 		const primary = against(values, '--color-primary');
 
 		for (const token of [

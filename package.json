@@ -13,6 +13,7 @@
     "fix": "ultracite fix",
     "release:bump": "bun scripts/release/version.ts bump",
     "release:check": "bun scripts/release/version.ts check",
+    "seed:build": "bun scripts/seed/build.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "verify": "bun run verify:fast && bun test",

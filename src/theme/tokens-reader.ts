@@ -1,4 +1,4 @@
-export type PaletteTokens = {
+export type TokenSets = {
 	light: Map<string, string>;
 	dark: Map<string, string>;
 };
@@ -55,8 +55,8 @@ function contentTokens(css: string): Map<string, string> {
 	return values;
 }
 
-/** The palette's light and dark token values. */
-export function readPalette(css: string): PaletteTokens {
+/** The light and dark token values. */
+export function readTokens(css: string): TokenSets {
 	const light = contentTokens(css);
 	const dark = contentTokens(css);
 

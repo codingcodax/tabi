@@ -21,6 +21,7 @@
     "android",
     "ios",
     "dist",
+    "optional",
     "**/__tests__/**",
     "src/**/*.test.ts",
     "scripts/**/*.test.ts"
