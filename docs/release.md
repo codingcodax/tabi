@@ -69,9 +69,17 @@ keytool -genkeypair -v \
   -dname "CN=Tabi, O=CodingCodax, C=MX"
 ```
 
-`-validity 10000` is ~27 years. Note the store password and key password down
-as you choose them (they may be the same; the workflows treat them as
-separate secrets anyway).
+`-validity 10000` is ~27 years. `keytool` on Java 9+ defaults to PKCS12,
+which does not support different store and key passwords and ignores a
+distinct key password at creation (the `Different store and key passwords
+not supported...` warning). Choose ONE password and enter it at both
+prompts, noting it down as you choose it. If generating with
+`openssl rand -hex 32`, generate BEFORE `keytool` and save it in your
+password manager first (a random value invented afterwards is
+unrecoverable). Distinct store/key passwords are only possible via
+`-storetype JKS`, which is deprecated and explicitly not recommended; the
+workflows keep store/key passwords as separate secrets only for JKS
+compatibility.
 
 Before the first release tag, complete the backup ceremony — the first
 release is gated on every box:
@@ -93,14 +101,14 @@ release is gated on every box:
 
 Repository → Settings → Secrets and variables → Actions:
 
-| Kind     | Name                          | Value                                                                     |
-| -------- | ----------------------------- | ------------------------------------------------------------------------- |
-| Secret   | `ANDROID_KEYSTORE_BASE64`     | `base64 --wrap=0 release.keystore` (one long line)                        |
-| Secret   | `ANDROID_KEYSTORE_PASSWORD`   | keystore password                                                         |
-| Secret   | `ANDROID_KEY_ALIAS`           | `tabi` (the alias from step 1)                                            |
-| Secret   | `ANDROID_KEY_PASSWORD`        | key password                                                              |
-| Variable | `ANDROID_RELEASE_CERT_SHA256` | certificate SHA256 fingerprint (see below)                                |
-| Variable | `EXPECTED_BUNDLED_ASSETS`     | optional; newline-separated substrings asserted in `aapt2 dump resources` |
+| Kind     | Name                          | Value                                                                                                                                                                                                                               |
+| -------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Secret   | `ANDROID_KEYSTORE_BASE64`     | `base64 --wrap=0 release.keystore` (one long line) — the base64 encoding of the file, never a random string generated independently                                                                                                 |
+| Secret   | `ANDROID_KEYSTORE_PASSWORD`   | keystore password — for PKCS12, the same value as `ANDROID_KEY_PASSWORD` (the workflows keep them as separate secrets for JKS compatibility)                                                                                        |
+| Secret   | `ANDROID_KEY_ALIAS`           | `tabi` (the alias from step 1) — set with `gh secret set ANDROID_KEY_ALIAS -R codingcodax/tabi --body "tabi"` (the `--body` flag avoids prompt-paste trailing whitespace corruption — learned from the real v0.1.0 release failure) |
+| Secret   | `ANDROID_KEY_PASSWORD`        | key password — for PKCS12, the same value as `ANDROID_KEYSTORE_PASSWORD` (the workflows keep them as separate secrets for JKS compatibility)                                                                                        |
+| Variable | `ANDROID_RELEASE_CERT_SHA256` | certificate SHA256 fingerprint (see below)                                                                                                                                                                                          |
+| Variable | `EXPECTED_BUNDLED_ASSETS`     | optional; newline-separated substrings asserted in `aapt2 dump resources`                                                                                                                                                           |
 
 Get the certificate fingerprint from the keystore you just made:
 
@@ -176,14 +184,16 @@ Tabi v1 is Android-only. Before an iOS release exists:
 
 ## Troubleshooting
 
-| Symptom                                                         | Cause / fix                                                                                                                                                                         |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release:check` — tag does not match                            | Bump, fill the changelog section, commit all three files, then tag. Never tag code whose `app.json` disagrees.                                                                      |
-| `CHANGELOG.md has no non-empty section`                         | `release:bump` only inserts the stub; write the section body before tagging.                                                                                                        |
-| `ANDROID_KEYSTORE_BASE64 secret is not set`                     | Secret missing or empty in repo Settings; see step 2.                                                                                                                               |
-| `ANDROID_KEYSTORE_PASSWORD does not open the keystore`          | Wrong store password secret.                                                                                                                                                        |
-| `ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD cannot recover the key` | Wrong alias or key password secret.                                                                                                                                                 |
-| Preflight prints a SHA256 unlike the variable                   | `vars.ANDROID_RELEASE_CERT_SHA256` holds another certificate's fingerprint; recompute it from the keystore (`keytool -list -v … \| grep SHA256:`).                                  |
-| `APK is debug-signed`                                           | Signing env was absent at prebuild (or the plugin's anchors moved and prebuild failed earlier). Check the prebuild step env, then the plugin test fixture against a fresh prebuild. |
-| Signature mismatch on the phone                                 | Install was made with a different key (local/EAS debug vs CI release). Uninstall first; local data is lost on the switch.                                                           |
-| Release step re-runs keep failing on an existing release        | Expected to heal: publish replaces the APK and notes. If the tag itself must change, cut a new version instead of moving the tag.                                                   |
+| Symptom                                                                  | Cause / fix                                                                                                                                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `release:check` — tag does not match                                     | Bump, fill the changelog section, commit all three files, then tag. Never tag code whose `app.json` disagrees.                                                                             |
+| `CHANGELOG.md has no non-empty section`                                  | `release:bump` only inserts the stub; write the section body before tagging.                                                                                                               |
+| `ANDROID_KEYSTORE_BASE64 secret is not set`                              | Secret missing or empty in repo Settings; see step 2.                                                                                                                                      |
+| `ANDROID_KEYSTORE_PASSWORD does not open the keystore`                   | Wrong store password secret.                                                                                                                                                               |
+| `ANDROID_KEY_ALIAS does not exist in keystore`                           | Wrong alias secret — likely trailing whitespace from a prompt paste. Re-set it with `gh secret set ANDROID_KEY_ALIAS -R codingcodax/tabi --body "tabi"` and check for trailing whitespace. |
+| `ANDROID_KEY_PASSWORD cannot recover the key`                            | Wrong key password secret. For PKCS12 it must equal the store password (`ANDROID_KEYSTORE_PASSWORD`).                                                                                      |
+| `Different store and key passwords not supported...` warning at creation | Harmless when both password secrets equal the store password: PKCS12 cannot use distinct store/key passwords, and `keytool` ignores a distinct key password at creation (see step 1).      |
+| Preflight prints a SHA256 unlike the variable                            | `vars.ANDROID_RELEASE_CERT_SHA256` holds another certificate's fingerprint; recompute it from the keystore (`keytool -list -v … \| grep SHA256:`).                                         |
+| `APK is debug-signed`                                                    | Signing env was absent at prebuild (or the plugin's anchors moved and prebuild failed earlier). Check the prebuild step env, then the plugin test fixture against a fresh prebuild.        |
+| Signature mismatch on the phone                                          | Install was made with a different key (local/EAS debug vs CI release). Uninstall first; local data is lost on the switch.                                                                  |
+| Release step re-runs keep failing on an existing release                 | Expected to heal: publish replaces the APK and notes. If the tag itself must change, cut a new version instead of moving the tag.                                                          |

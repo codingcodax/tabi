@@ -98,10 +98,11 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/keystore/release.keystore" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null \
             || { echo "::error::ANDROID_KEYSTORE_PASSWORD does not open the keystore"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/keystore/release.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null || { echo "::error::ANDROID_KEY_ALIAS does not exist in keystore; re-set it with gh secret set --body (check for trailing whitespace)"; exit 1; }
           keytool -certreq -alias "$ANDROID_KEY_ALIAS" \
             -keystore "$RUNNER_TEMP/keystore/release.keystore" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" >/dev/null \
-            || { echo "::error::ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD cannot recover the key"; exit 1; }
+            || { echo "::error::ANDROID_KEY_PASSWORD cannot recover the key (PKCS12: must equal the store password)"; exit 1; }
           CERT_SHA256="$(keytool -list -v -keystore "$RUNNER_TEMP/keystore/release.keystore" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
             | grep 'SHA256:' | head -1 | sed 's/.*SHA256:[[:space:]]*//')"
