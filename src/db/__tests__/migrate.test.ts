@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { sql } from 'drizzle-orm';
+import { SQL, StringChunk, sql } from 'drizzle-orm';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 
 import {
@@ -32,6 +32,90 @@ const readColumns = (
 	database.database
 		.all<{ name: string }>(sql.raw(`PRAGMA table_info(${table})`))
 		.map((row) => row.name);
+
+/** A `PRAGMA table_info` row. */
+type TableInfoRow = {
+	cid: number;
+	dflt_value: string | null;
+	name: string;
+	notnull: number;
+	pk: number;
+	type: string;
+};
+
+/** The `PRAGMA table_info` rows of a migrated table. */
+const readTableInfo = (
+	database: ReturnType<typeof openTestDatabase>,
+	table: string
+) =>
+	database.database.all<TableInfoRow>(sql.raw(`PRAGMA table_info(${table})`));
+
+/** The `sqlite_master.sql` text stored for an object name, if any. */
+const readMasterSql = (
+	database: ReturnType<typeof openTestDatabase>,
+	name: string
+) =>
+	database.database.all<{ sql: string | null }>(
+		sql`SELECT sql FROM sqlite_master WHERE name = ${name}`
+	)[0]?.sql ?? null;
+
+/** The literal text fragments of a Drizzle `SQL` expression, joined in order. */
+const sqlLiteralText = (chunks: SQL['queryChunks']): string =>
+	chunks
+		.map((chunk): string => {
+			if (typeof chunk === 'string') {
+				return chunk;
+			}
+			if (Array.isArray(chunk)) {
+				return sqlLiteralText(chunk);
+			}
+			if (chunk instanceof StringChunk) {
+				return chunk.value.join('');
+			}
+			if (chunk instanceof SQL) {
+				return sqlLiteralText(chunk.queryChunks);
+			}
+			return '';
+		})
+		.join('');
+
+/** The `COLLATE` names in a SQL fragment, upper-cased and sorted. */
+const readCollations = (fragment: string) =>
+	(fragment.match(/collate\s+["'`[]?[A-Za-z0-9_]+/giu) ?? [])
+		.map((match) =>
+			match
+				.replace(/.*collate\s+["'`[]?/iu, '')
+				.replace(/["'`\]]/gu, '')
+				.toUpperCase()
+		)
+		.sort();
+
+/** The `dflt_value` a Drizzle column should produce in `table_info`. */
+const expectedDfltValue = (
+	column: ReturnType<typeof getTableConfig>['columns'][number]
+): string | null => {
+	if (!column.hasDefault || column.default === undefined) {
+		return null;
+	}
+	if (typeof column.default === 'string') {
+		return `'${column.default.replaceAll("'", "''")}'`;
+	}
+	if (
+		typeof column.default === 'number' ||
+		typeof column.default === 'bigint'
+	) {
+		return String(column.default);
+	}
+	if (typeof column.default === 'boolean') {
+		return column.default ? '1' : '0';
+	}
+	if (column.default instanceof SQL) {
+		return sqlLiteralText(column.default.queryChunks)
+			.trim()
+			.replace(/\s+/gu, ' ');
+	}
+	return null;
+};
 
 /** The connection's `PRAGMA foreign_keys` value (1 enabled, 0 disabled). */
 const readForeignKeysPragma = (
@@ -105,18 +189,107 @@ describe('migrations', () => {
 	it('matches the Drizzle schema modules it was generated from', () => {
 		const handle = openTestDatabase();
 
+		const schemaTableNames = Object.values(schema).map(
+			(table) => getTableConfig(table).name
+		);
+		expect(
+			readTableNames(handle)
+				.filter((name) => !name.startsWith('sqlite_'))
+				.sort()
+		).toEqual([...schemaTableNames, MIGRATION_TABLE].sort());
+
 		for (const table of Object.values(schema)) {
 			const config = getTableConfig(table);
-			expect(readColumns(handle, config.name).sort()).toEqual(
-				config.columns.map((column) => column.name).sort()
-			);
 
-			const indexes = handle.database.all<{ name: string }>(
-				sql.raw(`PRAGMA index_list(${config.name})`)
-			);
+			const primaryKeyColumns =
+				config.primaryKeys.length > 0
+					? config.primaryKeys.flatMap((primaryKey) => primaryKey.columns)
+					: config.columns.filter((column) => column.primary);
+			const expectedColumns = config.columns
+				.map((column) => ({
+					dflt_value: expectedDfltValue(column),
+					name: column.name,
+					notnull: column.notNull ? 1 : 0,
+					pk:
+						primaryKeyColumns.findIndex(
+							(primaryKey) => primaryKey.name === column.name
+						) + 1,
+					type: column.getSQLType().toLowerCase(),
+				}))
+				.sort((a, b) => a.name.localeCompare(b.name));
+			const actualColumns = readTableInfo(handle, config.name)
+				.map((row) => ({
+					dflt_value: row.dflt_value,
+					name: row.name,
+					notnull: row.notnull,
+					pk: row.pk,
+					type: row.type.toLowerCase(),
+				}))
+				.sort((a, b) => a.name.localeCompare(b.name));
+			expect(actualColumns).toEqual(expectedColumns);
+
+			const actualIndexes = handle.database
+				.all<{ name: string; origin: string; unique: number }>(
+					sql.raw(`PRAGMA index_list(${config.name})`)
+				)
+				.filter((row) => row.origin === 'c')
+				.map((row) => ({ name: row.name, unique: row.unique === 1 }))
+				.sort((a, b) => a.name.localeCompare(b.name));
+			const expectedIndexes = config.indexes
+				.map((index) => ({
+					name: index.config.name,
+					unique: index.config.unique,
+				}))
+				.sort((a, b) => a.name.localeCompare(b.name));
+			expect(actualIndexes).toEqual(expectedIndexes);
+
 			for (const index of config.indexes) {
-				expect(indexes.map((row) => row.name)).toContain(index.config.name);
+				const expectedCollations = index.config.columns
+					.flatMap((column) =>
+						column instanceof SQL
+							? readCollations(sqlLiteralText(column.queryChunks))
+							: []
+					)
+					.sort();
+				expect(
+					readCollations(readMasterSql(handle, index.config.name) ?? '')
+				).toEqual(expectedCollations);
 			}
+
+			const expectedForeignKeys = config.foreignKeys
+				.flatMap((foreignKey) => {
+					const reference = foreignKey.reference();
+					return reference.columns.map((column, position) => ({
+						from: column.name,
+						on_delete: (foreignKey.onDelete ?? 'no action').toUpperCase(),
+						on_update: (foreignKey.onUpdate ?? 'no action').toUpperCase(),
+						table: getTableConfig(reference.foreignTable).name,
+						to: reference.foreignColumns[position]?.name ?? null,
+					}));
+				})
+				.sort((a, b) => a.from.localeCompare(b.from));
+			const actualForeignKeys = handle.database
+				.all<{
+					from: string;
+					on_delete: string;
+					on_update: string;
+					table: string;
+					to: string;
+				}>(sql.raw(`PRAGMA foreign_key_list(${config.name})`))
+				.map((row) => ({
+					from: row.from,
+					on_delete: row.on_delete,
+					on_update: row.on_update,
+					table: row.table,
+					to: row.to,
+				}))
+				.sort((a, b) => a.from.localeCompare(b.from));
+			expect(actualForeignKeys).toEqual(expectedForeignKeys);
+
+			const tableSql = readMasterSql(handle, config.name) ?? '';
+			expect(tableSql.match(/\bcheck\s*\(/giu)?.length ?? 0).toBe(
+				config.checks.length
+			);
 		}
 
 		handle.close();
