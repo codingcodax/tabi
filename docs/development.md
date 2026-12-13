@@ -32,6 +32,13 @@ bun run db:check      # migration drift test only
 
 On first use of a channel, install its build once (`bunx expo run:android` locally, or an EAS/GH dev APK), then the daily loop is just Metro + reload. Fast Refresh re-runs `DatabaseProvider` on remount; the provider closes its previous connection, so a reload never double-opens the database.
 
+### Signing variables
+
+Signing vars (`ANDROID_*`) must be exported shell env, never a `.env` file:
+plain `.env*` is gitignored, and Gradle never reads `.env`. See
+[release.md §4](./release.md#4-local-signed-build-one-off) for the `export`
+incantation.
+
 ## iOS stance
 
 Tabi v1 is **Android-only**. There is no `ios/` tree, no `bundleIdentifier` in `app.json`, and no iOS signing story yet (see the iOS checklist in docs/release.md). `bun run dev:ios` starts Metro pointed at iOS but there is nothing native to run it in until someone adds the bundle identifier, prebuilds iOS, and decides distribution/signing. Treat iOS support as new work, not a flag flip.

@@ -150,11 +150,14 @@ repo and run, with the four values in the environment for both prebuild and
 Gradle:
 
 ```bash
-ANDROID_KEYSTORE_FILE=/path/outside/repo/release.keystore \
-ANDROID_KEYSTORE_PASSWORD='…' ANDROID_KEY_ALIAS=tabi ANDROID_KEY_PASSWORD='…' \
+export ANDROID_KEYSTORE_FILE=/path/outside/repo/release.keystore \
+  ANDROID_KEYSTORE_PASSWORD='…' ANDROID_KEY_ALIAS=tabi ANDROID_KEY_PASSWORD='…'
 bunx expo prebuild --platform android --clean --no-install
 cd android && ./gradlew assembleRelease --no-daemon
 ```
+
+These must be shell env — a `.env` file is gitignored and never reaches the
+Gradle process.
 
 The APK lands in `android/app/build/outputs/apk/release/`. Delete the
 generated `android/` tree afterwards if you do not want it around (it is
