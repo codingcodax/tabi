@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 
@@ -36,6 +37,9 @@ export const SEED_META_KEYS = {
  * recognisable — and refused — instead of being half-copied.
  */
 export const SEED_SCHEMA_VERSION = 1;
+
+/** One seeded row, keyed by column name, as returned by either SQLite driver. */
+export type SeedRow = Readonly<Record<string, unknown>>;
 
 const SHIPPED_ALIAS = 'shipped_seed';
 
@@ -168,6 +172,92 @@ const assertShippedRowCount = (
 	}
 };
 
+/** Encodes one SQLite value with an explicit type tag, so 1, '1' and null never collide. */
+const encodeSeedValue = (value: unknown): readonly unknown[] => {
+	if (value === null) {
+		return ['null'];
+	}
+	if (value === undefined) {
+		return ['undef'];
+	}
+	switch (typeof value) {
+		case 'bigint':
+			return ['bigint', String(value)];
+		case 'boolean':
+			return ['bool', value];
+		case 'number':
+			return ['num', String(value)];
+		case 'string':
+			return ['str', value];
+		case 'object':
+			if (value instanceof Uint8Array) {
+				const hex = Array.from(value, (byte) =>
+					byte.toString(16).padStart(2, '0')
+				).join('');
+				return ['blob', hex];
+			}
+			break;
+		default:
+			break;
+	}
+	throw new Error(`Unsupported bundled seed value type: ${typeof value}`);
+};
+
+/**
+ * Computes the SHA-256 of a seed's canonical form — the one definition the
+ * builder stamps and the sync recomputes, so neither side trusts a
+ * caller-supplied stamp.
+ *
+ * Canonical form v1: a `tabi-seed-content-v1` header line, then per table
+ * (sorted by name) a `table <name> <col,col,...> <rowCount>` line followed
+ * by rows sorted ascending by their encoded form. Columns are read in
+ * declared order; each value is encoded with an explicit type tag
+ * (`null`/`undef`/`str`/`num`/`bigint`/`bool`/`blob` hex) as a JSON array,
+ * so the form depends only on values, never on driver row ordering or
+ * object key order. Lines are joined with `\n` and hashed as UTF-8. Both
+ * sides must pass columns in the same order — the builder uses schema order,
+ * the sync uses the declared order — or their hashes will differ.
+ */
+export const canonicalSeedContentSha256 = (
+	tables: readonly SeedTable[],
+	rowsForTable: (table: SeedTable) => readonly SeedRow[]
+): string => {
+	assertTables(tables);
+	const lines = ['tabi-seed-content-v1'];
+	const sortedTables = [...tables].sort((a, b) =>
+		a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+	);
+	for (const table of sortedTables) {
+		const rows = rowsForTable(table);
+		const encoded = rows.map((row) =>
+			JSON.stringify(
+				table.columns.map((column) => encodeSeedValue(row[column]))
+			)
+		);
+		encoded.sort();
+		lines.push(
+			`table ${table.name} ${table.columns.join(',')} ${rows.length}`,
+			...encoded
+		);
+	}
+	return createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
+};
+
+/** Reads the declared columns of one seeded table from a database or attached alias. */
+export const readSeedRows = (
+	database: SeedDatabase,
+	schemaName: string,
+	table: SeedTable
+): SeedRow[] => {
+	assertIdentifier(schemaName, 'schema');
+	assertTables([table]);
+	return database.all<SeedRow>(
+		sql.raw(
+			`SELECT ${table.columns.join(', ')} FROM ${schemaName}.${table.name}`
+		)
+	);
+};
+
 /** Replaces every seeded table with the shipped rows, inside one transaction. */
 const replaceSeedTables = (
 	database: SeedDatabase,
@@ -216,9 +306,11 @@ const replaceSeedTables = (
  * missing or mismatched stamp throws: refusing to copy is always better than
  * copying half a seed. The shipped user tables must exactly match the
  * declared list and the stamped row count must match the shipped rows —
- * both are checked before the hash early-return, so config drift throws
- * even when the hashes match. When the installed hash already matches the
- * shipped one, nothing runs and the result is `false`.
+ * all are checked before the hash early-return, so config drift throws
+ * even when the hashes match. The content hash is recomputed over the
+ * shipped rows (`canonicalSeedContentSha256`) and must equal the stamp.
+ * When the installed hash already matches the shipped one, nothing runs
+ * and the result is `false`.
  *
  * Returns whether the seed was installed or replaced.
  */
@@ -241,6 +333,14 @@ export const syncBundledSeed = (
 		const shipped = readShippedMeta(database, expectedSchemaVersion);
 		assertShippedTablesMatchDeclared(database, tables);
 		assertShippedRowCount(database, tables, shipped.rowCount);
+		const computedHash = canonicalSeedContentSha256(tables, (table) =>
+			readSeedRows(database, SHIPPED_ALIAS, table)
+		);
+		if (computedHash !== shipped.contentSha256) {
+			throw new Error(
+				`Bundled seed content hash mismatch: stamp says ${shipped.contentSha256}, shipped content hashes to ${computedHash}`
+			);
+		}
 		if (readInstalledHash(database) !== shipped.contentSha256) {
 			replaceSeedTables(
 				database,

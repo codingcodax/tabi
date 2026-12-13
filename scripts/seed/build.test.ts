@@ -30,13 +30,12 @@ describe('buildSeedDatabase', () => {
 				'CREATE TABLE example_ref (code text PRIMARY KEY NOT NULL, label text NOT NULL);',
 			],
 			stamp: {
-				contentSha256: 'hash-built',
-				rowCount: 1,
 				schemaVersion: SEED_SCHEMA_VERSION,
 			},
 		});
 
-		expect(stamp.contentSha256).toBe('hash-built');
+		expect(stamp.contentSha256).toMatch(/^[0-9a-f]{64}$/u);
+		expect(stamp.rowCount).toBe(1);
 		expect(existsSync(`${outPath}-journal`)).toBe(false);
 		expect(existsSync(`${outPath}-wal`)).toBe(false);
 
@@ -50,11 +49,39 @@ describe('buildSeedDatabase', () => {
 			.query('SELECT key, value FROM seed_meta ORDER BY key')
 			.all() as { key: string; value: string }[];
 		expect(meta).toEqual([
-			{ key: SEED_META_KEYS.contentSha256, value: 'hash-built' },
+			{ key: SEED_META_KEYS.contentSha256, value: stamp.contentSha256 },
 			{ key: SEED_META_KEYS.rowCount, value: '1' },
 			{ key: SEED_META_KEYS.schema, value: String(SEED_SCHEMA_VERSION) },
 		]);
 		client.close();
+	});
+
+	test('identical content inserted in a different order gets an identical computed stamp', () => {
+		const schemaSql = [
+			'CREATE TABLE example_ref (code text PRIMARY KEY NOT NULL, label text NOT NULL);',
+		];
+		const forward = buildSeedDatabase({
+			insert: (database) => {
+				database.exec(
+					"INSERT INTO example_ref (code, label) VALUES ('a', 'Alpha'), ('b', 'Beta');"
+				);
+			},
+			outPath: join(directory, 'deterministic-forward.db'),
+			schemaSql,
+			stamp: { schemaVersion: SEED_SCHEMA_VERSION },
+		});
+		const reversed = buildSeedDatabase({
+			insert: (database) => {
+				database.exec(
+					"INSERT INTO example_ref (code, label) VALUES ('b', 'Beta'), ('a', 'Alpha');"
+				);
+			},
+			outPath: join(directory, 'deterministic-reversed.db'),
+			schemaSql,
+			stamp: { schemaVersion: SEED_SCHEMA_VERSION },
+		});
+
+		expect(reversed).toEqual(forward);
 	});
 
 	test('leaves the previous file untouched when insert throws', () => {
@@ -70,8 +97,6 @@ describe('buildSeedDatabase', () => {
 				'CREATE TABLE example_ref (code text PRIMARY KEY NOT NULL, label text NOT NULL);',
 			],
 			stamp: {
-				contentSha256: 'hash-old',
-				rowCount: 1,
 				schemaVersion: SEED_SCHEMA_VERSION,
 			},
 		});
@@ -84,8 +109,6 @@ describe('buildSeedDatabase', () => {
 				outPath,
 				schemaSql: ['CREATE TABLE example_ref (code text PRIMARY KEY);'],
 				stamp: {
-					contentSha256: 'hash-new',
-					rowCount: 0,
 					schemaVersion: SEED_SCHEMA_VERSION,
 				},
 			})

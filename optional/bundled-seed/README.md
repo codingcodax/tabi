@@ -17,10 +17,13 @@ Don't use it for user data, for anything that changes between releases on the de
 
 1. `ATTACH DATABASE <shippedPath> AS shipped_seed` on the app connection (the path is a bound parameter, never interpolated).
 2. Reads the shipped `seed_meta` stamp: `seed.schema` must equal the expected schema version (`SEED_SCHEMA_VERSION` by default) and `seed.content_sha256` identifies the content. A missing/mismatched stamp **throws** — refusing to copy beats copying half a seed.
-3. If the installed hash already matches, returns `false` and changes nothing.
-4. Otherwise, in one transaction: `DELETE` each seeded table in reverse order, `INSERT INTO main.<t> (<cols>) SELECT <cols> FROM shipped_seed.<t>` in forward order, then upsert the new hash/row-count into the app's own `seed_meta`. User tables are never touched. `DETACH` runs in a `finally`.
+3. Verifies the shipped database before the hash check below, in this order: the shipped user tables must **exactly** match your declared table list (both directions — an undeclared shipped table would be silently dropped, a declared-but-missing one cannot be copied); the stamped `seed.row_count` must equal the actual shipped rows; and the content hash recomputed over the shipped rows must equal the stamp. Any mismatch **throws** with the target untouched, even when the installed hash already matches.
+4. If the installed hash already matches, returns `false` and changes nothing.
+5. Otherwise, in one transaction: `DELETE` each seeded table in reverse order, `INSERT INTO main.<t> (<cols>) SELECT <cols> FROM shipped_seed.<t>` in forward order, then upsert the new hash/row-count into the app's own `seed_meta`. User tables are never touched. `DETACH` runs only when `ATTACH` succeeded, and a `DETACH` failure never masks the primary error.
 
-Table and column names are validated as plain identifiers before any SQL is built from them. `listTables(db, schema)` lists user tables, for the completeness check every adopter should keep in tests: **every table in the shipped database must appear in your table list**, or its rows are silently dropped at install.
+The canonical content hash (`canonicalSeedContentSha256`, shared by builder and sync) is SHA-256 over a canonical form: a `tabi-seed-content-v1` header, then per table (sorted by name) a `table <name> <cols> <rowCount>` line plus rows sorted by their encoded form — declared-column order, each value JSON-encoded with an explicit type tag (`null`/`undef`/`str`/`num`/`bigint`/`bool`/`blob` hex), so `1`, `'1'` and `null` never collide and driver row ordering cannot change the hash.
+
+Table and column names are validated as plain identifiers before any SQL is built from them. `listTables(db, schema)` lists user tables and remains useful in adopter tests; the exact-match check in step 3 is enforced by `syncBundledSeed` itself.
 
 ## Dependencies (already in Tabi core)
 
@@ -55,12 +58,12 @@ buildSeedDatabase({
 	},
 	stamp: {
 		schemaVersion: 1,
-		contentSha256: '<sha256 of the source rows>',
-		rowCount: 42,
 	},
 });
 ```
 
-It writes a temp sibling, vacuums, stamps `seed_meta`, atomically renames over `outPath`, and cleans journal siblings. Bump `SEED_SCHEMA_VERSION` when the seeded tables change shape, and recompute `contentSha256` whenever the source rows change.
+It writes a temp sibling, vacuums, stamps `seed_meta`, atomically renames over `outPath`, and cleans journal siblings. After `insert`, the builder computes the content hash and row count from the seeded tables (every user table in the built database, columns in schema order) and stamps those computed values — callers never supply a hash. Because the builder canonicalizes in schema order and the sync in declared order, declare each table's columns in the same order as its `CREATE TABLE`, or the recomputed hash will (correctly, if confusingly) mismatch. Bump `SEED_SCHEMA_VERSION` when the seeded tables change shape.
+
+**API break:** seeds built with the old caller-supplied `stamp.contentSha256`/`stamp.rowCount` (including any placeholder hash) are rejected by the recomputation check. This is safe for this template — the module is unadopted in `src/` and ships no real seeds — but any fork that adopted it earlier must rebuild its seed with the new builder; `SEED_SCHEMA_VERSION` is unchanged because no shipped seed exists to confuse with a new-format one.
 
 `bun run seed:build` runs the CLI in `scripts/seed/build.ts`, which builds only the example fixture (`scripts/seed/fixtures/example.db`, gitignored output) from in-file example DDL — a runnable demo of the primitives, not real data.

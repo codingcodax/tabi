@@ -7,6 +7,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SeedDatabase, SeedTable } from './bundled-seed';
 import {
+	canonicalSeedContentSha256,
 	listTables,
 	SEED_META_KEYS,
 	SEED_SCHEMA_VERSION,
@@ -26,12 +27,17 @@ afterAll(() => {
 /** Writes a shipped seed database stamped like a build would stamp it. */
 const writeShippedSeed = (
 	fileName: string,
-	hash: string,
 	rows: readonly (readonly [string, string])[],
 	schema = SEED_SCHEMA_VERSION,
 	stampedRowCount?: number | null,
-	extraTable = false
+	extraTable = false,
+	stampedHash?: string
 ): string => {
+	const hash =
+		stampedHash ??
+		canonicalSeedContentSha256(SEED_TABLES, () =>
+			rows.map(([code, label]) => ({ code, label }))
+		);
 	const path = join(directory, fileName);
 	rmSync(path, { force: true });
 	const client = new Database(path);
@@ -112,7 +118,7 @@ const wrapWithStatementFailures = (
 
 describe('syncBundledSeed', () => {
 	test('installs the shipped seed on a fresh target, keeping user rows', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [
+		const shipped = writeShippedSeed('seed-v1.db', [
 			['a', 'Alpha'],
 			['b', 'Beta'],
 		]);
@@ -131,7 +137,7 @@ describe('syncBundledSeed', () => {
 	});
 
 	test('is a no-op when the installed hash already matches', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const shipped = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
 		const target = openTarget('target-noop.db');
 		syncBundledSeed(target.database, shipped, SEED_TABLES);
 
@@ -141,8 +147,8 @@ describe('syncBundledSeed', () => {
 	});
 
 	test('replaces seeded rows on a new hash, preserving user rows', () => {
-		const v1 = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
-		const v2 = writeShippedSeed('seed-v2.db', 'hash-v2', [
+		const v1 = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
+		const v2 = writeShippedSeed('seed-v2.db', [
 			['c', 'Gamma'],
 			['d', 'Delta'],
 		]);
@@ -164,7 +170,7 @@ describe('syncBundledSeed', () => {
 	test('throws on a schema mismatch and leaves the installed seed untouched', () => {
 		const wrong = writeShippedSeed(
 			'seed-wrong.db',
-			'hash-wrong',
+
 			[['x', 'Xray']],
 			99
 		);
@@ -192,12 +198,12 @@ describe('syncBundledSeed', () => {
 	});
 
 	test('throws on an undeclared shipped table even when the hash matches, leaving the target untouched', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const shipped = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
 		const target = openTarget('target-undeclared.db');
 		syncBundledSeed(target.database, shipped, SEED_TABLES);
 		const withExtra = writeShippedSeed(
 			'seed-extra.db',
-			'hash-v1',
+
 			[['a', 'Alpha']],
 			SEED_SCHEMA_VERSION,
 			undefined,
@@ -212,7 +218,7 @@ describe('syncBundledSeed', () => {
 	});
 
 	test('throws on a declared table missing from the shipped seed', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const shipped = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
 		const target = openTarget('target-missing-table.db');
 
 		expect(() =>
@@ -228,7 +234,7 @@ describe('syncBundledSeed', () => {
 	test('throws on a row count stamp mismatch and leaves the target untouched', () => {
 		const shipped = writeShippedSeed(
 			'seed-rowcount.db',
-			'hash-v1',
+
 			[['a', 'Alpha']],
 			SEED_SCHEMA_VERSION,
 			99
@@ -245,7 +251,7 @@ describe('syncBundledSeed', () => {
 	test('throws when the row count stamp is missing', () => {
 		const shipped = writeShippedSeed(
 			'seed-no-rowcount.db',
-			'hash-v1',
+
 			[['a', 'Alpha']],
 			SEED_SCHEMA_VERSION,
 			null
@@ -259,10 +265,33 @@ describe('syncBundledSeed', () => {
 		target.client.close();
 	});
 
+	test('throws when the stamped hash belongs to other content, leaving the installed seed untouched', () => {
+		const good = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
+		const target = openTarget('target-tampered.db');
+		syncBundledSeed(target.database, good, SEED_TABLES);
+		const installedHash = canonicalSeedContentSha256(SEED_TABLES, () => [
+			{ code: 'a', label: 'Alpha' },
+		]);
+		const tampered = writeShippedSeed(
+			'seed-tampered.db',
+			[['b', 'Beta']],
+			SEED_SCHEMA_VERSION,
+			undefined,
+			false,
+			installedHash
+		);
+
+		expect(() =>
+			syncBundledSeed(target.database, tampered, SEED_TABLES)
+		).toThrow(/content hash mismatch/u);
+		expect(readRefRows(target.database)).toEqual([['a', 'Alpha']]);
+		target.client.close();
+	});
+
 	test('a DETACH failure never masks the primary error', () => {
 		const wrong = writeShippedSeed(
 			'seed-wrong.db',
-			'hash-wrong',
+
 			[['x', 'Xray']],
 			99
 		);
@@ -280,7 +309,7 @@ describe('syncBundledSeed', () => {
 	});
 
 	test('an ATTACH failure surfaces without attempting a DETACH', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const shipped = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
 		const target = openTarget('target-attach-fail.db');
 		const wrapped = wrapWithStatementFailures(target.database, {
 			attach: true,
@@ -295,7 +324,7 @@ describe('syncBundledSeed', () => {
 	});
 
 	test('refuses a table name that is not a plain identifier', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const shipped = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
 		const target = openTarget('target-bad-name.db');
 
 		expect(() =>
@@ -309,7 +338,7 @@ describe('syncBundledSeed', () => {
 
 describe('listTables completeness', () => {
 	test('every shipped table is covered by the declared table list', () => {
-		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const shipped = writeShippedSeed('seed-v1.db', [['a', 'Alpha']]);
 		const client = new Database(shipped, { readonly: true });
 		const database = drizzle(client);
 		database.run(sql`ATTACH DATABASE ${shipped} AS shipped_seed`);
@@ -323,5 +352,45 @@ describe('listTables completeness', () => {
 		}
 		expect(shippedTables).toEqual(['example_ref']);
 		client.close();
+	});
+});
+
+describe('canonicalSeedContentSha256', () => {
+	const TABLES: readonly SeedTable[] = [
+		{ columns: ['code', 'n'], name: 't_ref' },
+	];
+
+	test('identical content in different row order hashes identically', () => {
+		const forward = canonicalSeedContentSha256(TABLES, () => [
+			{ code: 'b', n: 2 },
+			{ code: 'a', n: 1 },
+		]);
+		const reversed = canonicalSeedContentSha256(TABLES, () => [
+			{ code: 'a', n: 1 },
+			{ code: 'b', n: 2 },
+		]);
+
+		expect(reversed).toBe(forward);
+		expect(forward).toMatch(/^[0-9a-f]{64}$/u);
+	});
+
+	test('type tags keep 1, "1" and null distinct', () => {
+		const asNumber = canonicalSeedContentSha256(TABLES, () => [
+			{ code: 'a', n: 1 },
+		]);
+		const asString = canonicalSeedContentSha256(TABLES, () => [
+			{ code: 'a', n: '1' },
+		]);
+		const asNull = canonicalSeedContentSha256(TABLES, () => [
+			{ code: 'a', n: null },
+		]);
+
+		expect(new Set([asNumber, asString, asNull]).size).toBe(3);
+	});
+
+	test('refuses a value type outside the SQLite value set', () => {
+		expect(() =>
+			canonicalSeedContentSha256(TABLES, () => [{ code: 'a', n: { x: 1 } }])
+		).toThrow(/Unsupported bundled seed value type/u);
 	});
 });
