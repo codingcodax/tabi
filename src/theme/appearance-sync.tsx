@@ -1,5 +1,4 @@
-import * as SplashScreen from 'expo-splash-screen';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect } from 'react';
 import { Uniwind } from 'uniwind';
 
 import { useSettings } from '@/db/hooks/use-settings';
@@ -12,29 +11,20 @@ import { useSettings } from '@/db/hooks/use-settings';
  * mode. A `useLayoutEffect` applies the theme before the first paint of the
  * screen that opened the read, so switching in Ajustes rarely flickers.
  *
- * The splash screen hides here, once the settings read has first succeeded:
- * that is the first moment the shell knows the stored appearance, so hiding
- * any earlier would flash the wrong theme and hiding any later would leave
- * the splash up over a ready app.
+ * Nothing applies while `data` is undefined: the provider has already applied
+ * the stored appearance at boot, and falling back to `system` here would
+ * override a pinned theme until the live read lands.
  */
 export const AppearanceSync = () => {
-	const { data, status } = useSettings();
-	const appearance = data?.appearance ?? 'system';
-	const splashHidden = useRef(false);
+	const { data } = useSettings();
+	const appearance = data?.appearance;
 
 	useLayoutEffect(() => {
-		Uniwind.setTheme(appearance);
-	}, [appearance]);
-
-	useLayoutEffect(() => {
-		if (status !== 'ready' || data === undefined || splashHidden.current) {
+		if (appearance === undefined) {
 			return;
 		}
-		splashHidden.current = true;
-		SplashScreen.hideAsync().catch((warning) => {
-			console.warn('Failed to hide the splash screen', warning);
-		});
-	}, [data, status]);
+		Uniwind.setTheme(appearance);
+	}, [appearance]);
 
 	return null;
 };
