@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/error-state';
 import { LoadingState } from '@/components/loading-state';
 import { copy } from '@/copy/es-mx';
 import { useWelcomeStatus } from '@/db/hooks/use-welcome-status';
+import { resolveWelcomeGate } from '@/db/hooks/welcome-gate';
 import { buildNavigationTheme } from '@/theme/navigation-theme';
 
 /**
@@ -52,7 +53,9 @@ export const ThemedNavigation = () => {
 		}
 	}, [background]);
 
-	if (status === 'error') {
+	const gate = resolveWelcomeGate({ status, welcomeCompleted });
+
+	if (gate === 'error') {
 		return (
 			<ErrorState
 				actionLabel={copy.states.errorAction}
@@ -63,7 +66,7 @@ export const ThemedNavigation = () => {
 		);
 	}
 
-	if (status === 'loading' || welcomeCompleted === null) {
+	if (gate === 'loading') {
 		return <LoadingState message={copy.states.loading} />;
 	}
 
@@ -76,10 +79,10 @@ export const ThemedNavigation = () => {
 	return (
 		<ThemeProvider value={navigationTheme}>
 			<Stack screenOptions={{ headerShown: false }}>
-				<Stack.Protected guard={welcomeCompleted}>
+				<Stack.Protected guard={gate === 'tabs'}>
 					<Stack.Screen name='(tabs)' />
 				</Stack.Protected>
-				<Stack.Protected guard={!welcomeCompleted}>
+				<Stack.Protected guard={gate === 'welcome'}>
 					<Stack.Screen name='welcome' />
 				</Stack.Protected>
 			</Stack>

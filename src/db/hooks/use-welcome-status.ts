@@ -12,9 +12,10 @@ export type WelcomeStatusView = {
  * read so completing welcome flips the navigation guard without any screen
  * navigating manually.
  *
- * `welcomeCompleted` is null while the first read is in flight or has failed;
- * `status` tells the two apart and carries the retry. The sticky-error rule
- * lives in the shared live-read status, not here.
+ * `welcomeCompleted` is null while the first read is in flight, has failed,
+ * or — once ready — returned no row; `status` plus `resolveWelcomeGate` tell
+ * those apart and carry the retry. The sticky-error rule lives in the shared
+ * live-read status, not here.
  */
 export const useWelcomeStatus = (): WelcomeStatusView => {
 	const { data, retry, status } = useSettings();
