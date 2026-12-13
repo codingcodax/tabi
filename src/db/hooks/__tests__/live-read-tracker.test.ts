@@ -154,6 +154,17 @@ describe('live read tracker', () => {
 		expect(liveReadStatus([result.read])).toBe('error');
 	});
 
+	test('treats an error on the first observation as fresh', () => {
+		const failure = new Error('boom');
+		const result = step(initialLiveReadTrackerState, {
+			error: failure,
+			identity: queryA,
+			updatedAt: undefined,
+		});
+
+		expect(liveReadStatus([result.read])).toBe('error');
+	});
+
 	test('keeps the same state for a repeated observation', () => {
 		const observation = {
 			error: undefined,

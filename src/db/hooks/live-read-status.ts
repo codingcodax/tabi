@@ -90,7 +90,8 @@ export const advanceLiveReadTracker = (
 	if (observation.identity !== state.identity) {
 		next = {
 			acceptedUpdatedAt: undefined,
-			hasFreshError: false,
+			hasFreshError:
+				state.identity === undefined ? Boolean(observation.error) : false,
 			identity: observation.identity,
 			seenError: observation.error,
 			staleUpdatedAt: observation.updatedAt,
