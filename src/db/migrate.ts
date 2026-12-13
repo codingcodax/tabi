@@ -56,7 +56,11 @@ export const readPendingMigrations = (
  * keys pragma off and the flag restored afterwards, so a table rebuild can drop
  * the table other rows reference without those rows blocking it. The pragma is
  * connection-level, and the whole run is synchronous on one connection, so no
- * other statement sees the change.
+ * other statement sees the change. Inside that transaction, after the
+ * statements and before the migration is recorded, `PRAGMA foreign_key_check`
+ * runs — any violation throws and rolls the rebuild back instead of committing
+ * orphaned rows. A failure while restoring the pragma never masks the
+ * migration's own error.
  */
 export const applyMigrations = (
 	database: Database,
@@ -66,19 +70,47 @@ export const applyMigrations = (
 		if (migration.disableForeignKeys) {
 			database.run(sql.raw('PRAGMA foreign_keys = OFF'));
 		}
+		let primaryError: unknown;
+		let hasPrimaryError = false;
+		let restoreError: unknown;
+		let hasRestoreError = false;
 		try {
 			database.transaction((tx) => {
 				for (const statement of migration.statements) {
 					tx.run(sql.raw(statement));
 				}
+				if (migration.disableForeignKeys) {
+					const violations = tx.all<Record<string, unknown>>(
+						sql.raw('PRAGMA foreign_key_check')
+					);
+					if (violations.length > 0) {
+						throw new Error(
+							`Migration ${migration.id} failed foreign_key_check: foreign key violations: ${JSON.stringify(violations)}`
+						);
+					}
+				}
 				tx.run(
 					sql`INSERT INTO ${sql.raw(MIGRATION_TABLE)} (id, applied_at) VALUES (${migration.id}, ${new Date().toISOString()})`
 				);
 			});
+		} catch (error) {
+			primaryError = error;
+			hasPrimaryError = true;
 		} finally {
 			if (migration.disableForeignKeys) {
-				database.run(sql.raw('PRAGMA foreign_keys = ON'));
+				try {
+					database.run(sql.raw('PRAGMA foreign_keys = ON'));
+				} catch (error) {
+					restoreError = error;
+					hasRestoreError = true;
+				}
 			}
+		}
+		if (hasPrimaryError) {
+			throw primaryError;
+		}
+		if (hasRestoreError) {
+			throw restoreError;
 		}
 	}
 };
