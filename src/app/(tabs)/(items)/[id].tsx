@@ -26,10 +26,14 @@ const itemDateFormatter = new Intl.DateTimeFormat('es-MX', {
  * Formats a stored ISO timestamp for the detail, in Mexican Spanish.
  *
  * @param iso - The stored timestamp, as written by the domain writes.
- * @returns The date and short time, e.g. for the created/updated rows.
+ * @returns The date and short time, e.g. for the created/updated rows; a
+ * malformed stored value renders as the raw string instead of throwing a
+ * RangeError out of the render.
  */
-const formatItemDate = (iso: string): string =>
-	itemDateFormatter.format(new Date(iso));
+const formatItemDate = (iso: string): string => {
+	const date = new Date(iso);
+	return Number.isNaN(date.getTime()) ? iso : itemDateFormatter.format(date);
+};
 
 /**
  * One Item, read-only: its note and when it was created and last changed.
