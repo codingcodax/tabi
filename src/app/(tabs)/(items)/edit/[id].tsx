@@ -15,6 +15,7 @@ import { useDatabase } from '@/db/context';
 import { useItem } from '@/db/hooks/use-items';
 import { ItemError } from '@/domain/items/errors';
 import { updateItem } from '@/domain/items/update-item';
+import { itemsListHref } from '@/navigation/item-routes';
 
 /**
  * The edit-Item form: the new screen's fields, prefilled from the Item.
@@ -59,7 +60,11 @@ const EditItemScreen = () => {
 	const isPrefilled = prefilledForId === id;
 
 	const goBack = useCallback(() => {
-		router.back();
+		if (router.canGoBack()) {
+			router.back();
+		} else {
+			router.replace(itemsListHref());
+		}
 	}, [router]);
 
 	const handleNameChange = useCallback((value: string) => {
@@ -76,7 +81,12 @@ const EditItemScreen = () => {
 		setErrorMessage(null);
 		try {
 			updateItem(database, { id, name, note });
-			router.back();
+			if (router.canGoBack()) {
+				router.back();
+			} else {
+				setSubmitting(false);
+				router.replace(itemsListHref());
+			}
 		} catch (caught) {
 			setSubmitting(false);
 			if (

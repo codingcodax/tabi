@@ -15,7 +15,7 @@ import { copy } from '@/copy/es-mx';
 import { useDatabase } from '@/db/context';
 import { useItem } from '@/db/hooks/use-items';
 import { deleteItem } from '@/domain/items/delete-item';
-import { itemEditHref } from '@/navigation/item-routes';
+import { itemEditHref, itemsListHref } from '@/navigation/item-routes';
 
 const itemDateFormatter = new Intl.DateTimeFormat('es-MX', {
 	dateStyle: 'medium',
@@ -50,7 +50,11 @@ const ItemDetailScreen = () => {
 	const title = data?.name ?? copy.items.detailTitle;
 
 	const goBack = useCallback(() => {
-		router.back();
+		if (router.canGoBack()) {
+			router.back();
+		} else {
+			router.replace(itemsListHref());
+		}
 	}, [router]);
 
 	const goEdit = useCallback(() => {
@@ -73,7 +77,12 @@ const ItemDetailScreen = () => {
 		setDeleting(true);
 		try {
 			deleteItem(database, { id });
-			router.back();
+			if (router.canGoBack()) {
+				router.back();
+			} else {
+				setDeleting(false);
+				router.replace(itemsListHref());
+			}
 		} catch (caught) {
 			setDeleting(false);
 			NativeAlert.alert(copy.states.errorTitle, itemErrorMessage(caught));

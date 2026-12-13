@@ -7,6 +7,9 @@ import type { Href } from 'expo-router';
  * reach it from anywhere in the app.
  */
 
+/** The Items list: the stack root the forms fall back to without a back stack. */
+export const itemsListHref = (): Href => '/(tabs)/(items)';
+
 /** The form that creates one Item. */
 export const newItemHref = (): Href => '/(tabs)/(items)/new';
 

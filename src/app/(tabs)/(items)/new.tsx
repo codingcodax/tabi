@@ -12,6 +12,7 @@ import { copy } from '@/copy/es-mx';
 import { useDatabase } from '@/db/context';
 import { createItem } from '@/domain/items/create-item';
 import { ItemError } from '@/domain/items/errors';
+import { itemsListHref } from '@/navigation/item-routes';
 
 /**
  * The new-Item form: a required name and an optional note.
@@ -36,7 +37,11 @@ const NewItemScreen = () => {
 	}, []);
 
 	const handleCancel = useCallback(() => {
-		router.back();
+		if (router.canGoBack()) {
+			router.back();
+		} else {
+			router.replace(itemsListHref());
+		}
 	}, [router]);
 
 	const handleSubmit = useCallback(() => {
@@ -48,7 +53,12 @@ const NewItemScreen = () => {
 		setErrorMessage(null);
 		try {
 			createItem(database, { name, note });
-			router.back();
+			if (router.canGoBack()) {
+				router.back();
+			} else {
+				setSubmitting(false);
+				router.replace(itemsListHref());
+			}
 		} catch (caught) {
 			setSubmitting(false);
 			if (
