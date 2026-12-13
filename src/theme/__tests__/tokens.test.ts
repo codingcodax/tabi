@@ -2,10 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { contrastTextColor } from '@/lib/contrast';
-import { sourceFiles } from '@/lib/source-files';
-
-import { block, declarations, readTokens } from '../tokens-reader';
+import { contrastTextColor } from './support/contrast';
+import { sourceFiles } from './support/source-files';
+import { block, declarations, readTokens } from './support/tokens-reader';
 
 const SRC_ROOT = join(import.meta.dir, '../..');
 const TOKENS = join(import.meta.dir, '../tokens.css');

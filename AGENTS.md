@@ -40,7 +40,6 @@ Every command above must exist in `package.json`; if you rename one, update this
 - `src/copy` — `es-mx.ts`, the single source of every user-facing string.
 - `src/theme` — `tokens.css` (single colour source), appearance sync, navigation theme, contract tests.
 - `src/navigation` — declarative route/tab tables.
-- `src/lib` — small helpers (contrast, source files).
 - `scripts` — build-time CLIs: `db/generate-ddl.ts`, `release/version.ts`; typechecked and tested like app code.
 - `plugins` — Expo config plugins (Android release signing).
 - `optional/bundled-seed` — opt-in module, outside the core path and the app tsconfig (see its README).

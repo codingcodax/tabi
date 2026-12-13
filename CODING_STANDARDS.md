@@ -60,7 +60,7 @@ Cheaper to read than to rediscover. These shapes are load-bearing across the tem
 ## Styling
 
 - Tailwind v4 through Uniwind; `className` is the styling mechanism. There is no `tailwind.config.js`; keep it that way. `StyleSheet.create` has no place here.
-- Single colour source: `src/theme/tokens.css`. Every colour is a semantic token defined in both the light and dark variants with identical sets; a new `text-foo` class means adding `--color-foo` to both. No hex/`rgb()`/named-colour literals in `.ts`/`.tsx` under `src` — `colour-literals.test.ts` enforces it (the contrast helper in `src/lib/` is the one deliberate exception).
+- Single colour source: `src/theme/tokens.css`. Every colour is a semantic token defined in both the light and dark variants with identical sets; a new `text-foo` class means adding `--color-foo` to both. No hex/`rgb()`/named-colour literals in `.ts`/`.tsx` under `src` — `colour-literals.test.ts` enforces it (test support under `__tests__/` is excluded from the scan).
 - `style` is for computed values only: safe-area insets, dynamic sizes from hooks.
 - `src/global.css` import order is load-bearing: `tailwindcss`, `uniwind`, `panelui-native/theme.css`, then `./theme/tokens.css`, with the panelui `@source` line kept.
 

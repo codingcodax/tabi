@@ -2,10 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { sourceFiles } from '@/lib/source-files';
+import { sourceFiles } from './__tests__/support/source-files';
 
 const SRC_ROOT = join(import.meta.dir, '..');
-const SWATCH_INK_HELPER = join(SRC_ROOT, 'lib/contrast.ts');
 const COLOUR_LITERAL =
 	/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|['"](?:black|white|gr[ae]y)['"]/iu;
 
@@ -23,9 +22,8 @@ function colourLiteralIn(file: string): string | null {
 }
 
 describe('colour tokens', () => {
-	test('no source file names a colour outside the palette and the swatch-ink helper', () => {
+	test('no source file names a colour outside the palette', () => {
 		const offenders = sourceFiles(SRC_ROOT)
-			.filter((file) => file !== SWATCH_INK_HELPER)
 			.map(colourLiteralIn)
 			.filter((offender): offender is string => offender !== null);
 
