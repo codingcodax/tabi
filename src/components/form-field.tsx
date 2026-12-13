@@ -3,8 +3,6 @@ import { Input } from 'panelui-native/components/input';
 import { Label } from 'panelui-native/components/label';
 import type { RadioGroupItemProps } from 'panelui-native/components/radio-group';
 import { RadioGroup } from 'panelui-native/components/radio-group';
-import type { SelectProps } from 'panelui-native/components/select';
-import { Select } from 'panelui-native/components/select';
 import { Text } from 'panelui-native/primitives/text';
 import { cn } from 'panelui-native/utils/cn';
 import type { ReactNode } from 'react';
@@ -70,45 +68,4 @@ export const FormChoiceItem = ({
 /** An Input at the 44pt control height every form shares. */
 export const FormInput = (props: InputProps) => (
 	<Input {...props} className={cn('h-11', props.className)} />
-);
-
-export type FormSelectProps = SelectProps & {
-	description?: string;
-	errorMessage?: string;
-	fieldClassName?: string;
-	isRequired?: boolean;
-	label: string;
-};
-
-/**
- * A Select under a FormField, at the shared control height.
- *
- * The sheet keeps a title: it falls back to the field's label when the caller
- * does not name one.
- */
-export const FormSelect = ({
-	label,
-	description,
-	errorMessage,
-	isRequired,
-	fieldClassName,
-	title,
-	triggerClassName,
-	valueClassName,
-	...props
-}: FormSelectProps) => (
-	<FormField
-		className={fieldClassName}
-		description={description}
-		errorMessage={errorMessage}
-		isRequired={isRequired}
-		label={label}
-	>
-		<Select
-			title={title ?? label}
-			triggerClassName={cn('h-11 px-3.5 py-0', triggerClassName)}
-			valueClassName={cn('font-normal', valueClassName)}
-			{...props}
-		/>
-	</FormField>
 );
