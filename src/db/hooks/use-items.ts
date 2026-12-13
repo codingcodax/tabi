@@ -6,9 +6,6 @@ import { useLiveRead } from '@/db/hooks/use-live-read';
 import { itemQuery, itemsQuery } from '@/db/queries/item';
 import type { Item } from '@/db/schema/item';
 
-export type { LiveReadStatus } from '@/db/hooks/live-read-status';
-export type { Item, NewItem } from '@/db/schema/item';
-
 export type ItemsView = {
 	data: Item[];
 	/** A row being deleted mid-read reads as an empty list once ready. */

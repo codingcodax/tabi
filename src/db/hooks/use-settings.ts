@@ -6,9 +6,6 @@ import { useLiveRead } from '@/db/hooks/use-live-read';
 import { settingsQuery } from '@/db/queries/settings';
 import type { AppSettings } from '@/db/schema/settings';
 
-export type { LiveReadStatus } from '@/db/hooks/live-read-status';
-export type { AppSettings, NewAppSettings } from '@/db/schema/settings';
-
 export type SettingsView = {
 	data: AppSettings | undefined;
 	status: LiveReadStatus;
