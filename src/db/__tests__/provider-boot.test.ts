@@ -25,7 +25,7 @@ type FakeBoot = {
  * one threaded through every later step and into `close` on failure.
  */
 const createFakeBoot = (
-	failAt?: 'open' | 'migrate' | 'ensureSettings'
+	failAt?: 'open' | 'snapshot' | 'migrate' | 'ensureSettings'
 ): FakeBoot & { handle: FakeHandle } => {
 	const calls: string[] = [];
 	const closed: FakeHandle[] = [];
@@ -62,6 +62,9 @@ const createFakeBoot = (
 		},
 		snapshot: () => {
 			calls.push('snapshot');
+			if (failAt === 'snapshot') {
+				return Promise.reject(new Error('snapshot failed'));
+			}
 			return Promise.resolve();
 		},
 	};
@@ -113,6 +116,31 @@ describe('bootDatabase', () => {
 		]);
 		expect(boot.closed).toHaveLength(1);
 		expect(boot.closed[0]).toBe(boot.handle);
+		expect(boot.themes).toEqual([]);
+	});
+
+	it('closes the opened handle and stops when snapshot throws', async () => {
+		const boot = createFakeBoot('snapshot');
+
+		await expect(bootDatabase(boot.steps)).rejects.toThrow('snapshot failed');
+
+		expect(boot.calls).toEqual(['open', 'snapshot']);
+		expect(boot.closed).toHaveLength(1);
+		expect(boot.closed[0]).toBe(boot.handle);
+		expect(boot.themes).toEqual([]);
+	});
+
+	it('resolves after snapshot without further steps when no longer active', async () => {
+		const boot = createFakeBoot();
+		boot.steps.isActive = () => false;
+
+		const opened = await bootDatabase(boot.steps);
+
+		// The provider's cleanup owns the handle from here, so bootDatabase
+		// must not close it — it only reports the opened handle back.
+		expect(opened).toBe(boot.handle);
+		expect(boot.calls).toEqual(['open', 'snapshot']);
+		expect(boot.closed).toEqual([]);
 		expect(boot.themes).toEqual([]);
 	});
 

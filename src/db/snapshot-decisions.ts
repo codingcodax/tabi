@@ -7,10 +7,10 @@
  * decisions live here so tests can pin them without that boundary.
  */
 
-/** Snapshot files are named `pre-migration-<stamp>.db`. */
+/** Every snapshot file name starts with this prefix. */
 export const SNAPSHOT_PREFIX = 'pre-migration-';
 
-/** Snapshot files are named `pre-migration-<stamp>.db`. */
+/** Every snapshot file name ends with this suffix. */
 export const SNAPSHOT_SUFFIX = '.db';
 
 /** Snapshots kept before migrations; older ones are pruned, best effort. */
