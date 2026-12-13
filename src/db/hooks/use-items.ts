@@ -3,7 +3,11 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { useDatabase } from '@/db/context';
 import type { LiveReadStatus } from '@/db/hooks/live-read-status';
-import { liveReadStatus } from '@/db/hooks/live-read-status';
+import {
+	advanceLiveReadTracker,
+	initialLiveReadTrackerState,
+	liveReadStatus,
+} from '@/db/hooks/live-read-status';
 import { itemQuery, itemsQuery } from '@/db/queries/item';
 import type { Item } from '@/db/schema/item';
 
@@ -31,12 +35,25 @@ export type ItemView = {
 export const useItems = (): ItemsView => {
 	const database = useDatabase();
 	const [attempt, setAttempt] = useState(0);
+	const [tracker, setTracker] = useState(initialLiveReadTrackerState);
 	const query = useMemo(() => itemsQuery(database), [database]);
 	const live = useLiveQuery(query, [query, attempt]);
+	const tracked = advanceLiveReadTracker(tracker, {
+		error: live.error,
+		identity: query,
+		updatedAt: live.updatedAt,
+	});
+	if (tracked.state !== tracker) {
+		setTracker(tracked.state);
+	}
 
 	const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
-	return { data: live.data, retry, status: liveReadStatus([live]) };
+	return {
+		data: tracked.read.updatedAt === undefined ? [] : live.data,
+		retry,
+		status: liveReadStatus([tracked.read]),
+	};
 };
 
 /**
@@ -46,11 +63,24 @@ export const useItems = (): ItemsView => {
 export const useItem = (id: string): ItemView => {
 	const database = useDatabase();
 	const [attempt, setAttempt] = useState(0);
+	const [tracker, setTracker] = useState(initialLiveReadTrackerState);
 	const query = useMemo(() => itemQuery(database, id), [database, id]);
 	const live = useLiveQuery(query, [query, attempt]);
+	const tracked = advanceLiveReadTracker(tracker, {
+		error: live.error,
+		identity: query,
+		updatedAt: live.updatedAt,
+	});
+	if (tracked.state !== tracker) {
+		setTracker(tracked.state);
+	}
 
 	const retry = useCallback(() => setAttempt((value) => value + 1), []);
-	const [data] = live.data;
+	const [item] = live.data;
 
-	return { data, retry, status: liveReadStatus([live]) };
+	return {
+		data: tracked.read.updatedAt === undefined ? undefined : item,
+		retry,
+		status: liveReadStatus([tracked.read]),
+	};
 };

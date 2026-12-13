@@ -38,4 +38,12 @@ describe('liveReadStatus', () => {
 			])
 		).toBe('ready');
 	});
+
+	it('reports error for a fresh error even when data is present', () => {
+		expect(
+			liveReadStatus([
+				{ error: new Error('boom'), hasFreshError: true, updatedAt: 1 },
+			])
+		).toBe('error');
+	});
 });
