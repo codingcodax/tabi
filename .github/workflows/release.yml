@@ -86,8 +86,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/keystore"
+          chmod 700 "$RUNNER_TEMP/keystore"
           [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set; see docs/release.md"; exit 1; }
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/keystore/release.keystore"
+          chmod 600 "$RUNNER_TEMP/keystore/release.keystore"
           test -s "$RUNNER_TEMP/keystore/release.keystore"
 
       - name: Preflight signing credentials
@@ -101,24 +103,22 @@ jobs:
           [ -n "$ANDROID_KEY_ALIAS" ] || { echo "::error::ANDROID_KEY_ALIAS secret is not set; see docs/release.md"; exit 1; }
           [ -n "$ANDROID_KEY_PASSWORD" ] || { echo "::error::ANDROID_KEY_PASSWORD secret is not set; see docs/release.md"; exit 1; }
           keytool -list -keystore "$RUNNER_TEMP/keystore/release.keystore" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD >/dev/null \
             || { echo "::error::ANDROID_KEYSTORE_PASSWORD does not open the keystore"; exit 1; }
-          keytool -list -keystore "$RUNNER_TEMP/keystore/release.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null || { echo "::error::ANDROID_KEY_ALIAS does not exist in keystore; re-set it with gh secret set --body (check for trailing whitespace)"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/keystore/release.keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null || { echo "::error::ANDROID_KEY_ALIAS does not exist in keystore; re-set it with gh secret set --body (check for trailing whitespace)"; exit 1; }
           keytool -certreq -alias "$ANDROID_KEY_ALIAS" \
             -keystore "$RUNNER_TEMP/keystore/release.keystore" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" >/dev/null \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD >/dev/null \
             || { echo "::error::ANDROID_KEY_PASSWORD cannot recover the key (PKCS12: must equal the store password)"; exit 1; }
           CERT_SHA256="$(keytool -list -v -keystore "$RUNNER_TEMP/keystore/release.keystore" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" \
             | grep 'SHA256:' | head -1 | sed 's/.*SHA256:[[:space:]]*//')"
           echo "Release certificate SHA256: $CERT_SHA256"
 
       - name: Prebuild Android project
+        # Passwords intentionally absent: Gradle reads them at build time via System.getenv emitted by the signing plugin.
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/keystore/release.keystore
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bunx expo prebuild --platform android --clean --no-install
 
       # Must come after prebuild: the wrapper it caches is generated with the
