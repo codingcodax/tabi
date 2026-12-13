@@ -5,6 +5,7 @@ import { Uniwind } from 'uniwind';
 
 import { LoadingState } from '@/components/loading-state';
 import { RecoveryState } from '@/components/recovery-state';
+import { bootDatabase } from '@/db/boot';
 import { closeDatabase, openDatabaseClient } from '@/db/client';
 import { DatabaseContext } from '@/db/context';
 import type { DatabaseHandle } from '@/db/database';
@@ -42,25 +43,27 @@ export const DatabaseProvider = ({ children }: { children: ReactNode }) => {
 
 		const start = async () => {
 			try {
-				const opened = openDatabaseClient();
-				handle = opened;
-				await snapshotBeforeMigrations(opened);
-				if (!active) {
-					return;
-				}
-				applyMigrations(opened);
-				const settings = ensureSettingsRow(opened);
-				Uniwind.setTheme(settings.appearance);
+				const opened = await bootDatabase({
+					applyTheme: (appearance) => {
+						Uniwind.setTheme(appearance);
+					},
+					close: closeDatabase,
+					ensureSettings: ensureSettingsRow,
+					isActive: () => active,
+					migrate: applyMigrations,
+					onOpen: (openedHandle) => {
+						handle = openedHandle;
+					},
+					open: openDatabaseClient,
+					snapshot: snapshotBeforeMigrations,
+				});
 				if (active) {
 					setState({ database: opened, status: 'ready' });
 				}
 			} catch (error) {
-				// Recovery retries this; release the connection this run opened
-				// so a retry does not open on top of itself.
-				if (handle) {
-					closeDatabase(handle);
-					handle = undefined;
-				}
+				// bootDatabase already released the connection this run opened,
+				// so cleanup must not close it again; recovery retries this.
+				handle = undefined;
 				if (active) {
 					setState({ error, status: 'error' });
 				}

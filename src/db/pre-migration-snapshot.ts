@@ -4,12 +4,14 @@ import { backupDatabaseSync, openDatabaseSync } from 'expo-sqlite';
 
 import type { DatabaseHandle } from './database';
 import { MIGRATION_TABLE, readPendingMigrations } from './migrate';
+import {
+	SNAPSHOT_PREFIX,
+	SNAPSHOT_SUFFIX,
+	shouldSnapshot,
+	snapshotsToPrune,
+} from './snapshot-decisions';
 
-/** Snapshots kept before migrations; older ones are pruned, best effort. */
-const SNAPSHOTS_TO_KEEP = 3;
-
-const SNAPSHOT_PREFIX = 'pre-migration-';
-const SNAPSHOT_SUFFIX = '.db';
+export { shouldSnapshot, snapshotsToPrune } from './snapshot-decisions';
 
 /** The snapshot directory under the app's document files. */
 const snapshotsDirectory = (): Directory =>
@@ -41,21 +43,20 @@ const captureConsistentDatabase = (handle: DatabaseHandle): Uint8Array => {
 	}
 };
 
-/** Deletes all but the newest `SNAPSHOTS_TO_KEEP` snapshot files. */
+/** Deletes all but the newest snapshot files `snapshotsToPrune` keeps. */
 const pruneSnapshots = (directory: Directory): void => {
 	if (!directory.exists) {
 		return;
 	}
-	const snapshots = directory
+	const files = directory
 		.list()
-		.filter(
-			(entry): entry is File =>
-				entry instanceof File &&
-				entry.name.startsWith(SNAPSHOT_PREFIX) &&
-				entry.name.endsWith(SNAPSHOT_SUFFIX)
-		)
-		.sort((left, right) => right.name.localeCompare(left.name));
-	for (const expired of snapshots.slice(SNAPSHOTS_TO_KEEP)) {
+		.filter((entry): entry is File => entry instanceof File);
+	const byName = new Map(files.map((file) => [file.name, file]));
+	for (const name of snapshotsToPrune(files.map((file) => file.name))) {
+		const expired = byName.get(name);
+		if (!expired) {
+			continue;
+		}
 		try {
 			expired.delete();
 		} catch (warning) {
@@ -78,10 +79,12 @@ export const snapshotBeforeMigrations = async (
 	handle: DatabaseHandle
 ): Promise<void> => {
 	try {
-		if (readPendingMigrations(handle).length === 0) {
-			return;
-		}
-		if (readAppliedCount(handle) === 0) {
+		if (
+			!shouldSnapshot(
+				readPendingMigrations(handle).length,
+				readAppliedCount(handle)
+			)
+		) {
 			return;
 		}
 

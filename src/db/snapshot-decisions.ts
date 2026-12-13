@@ -1,0 +1,43 @@
+/**
+ * The pure decisions behind pre-migration snapshots: whether one is worth
+ * taking at all, and which old ones expire.
+ *
+ * Driver-free on purpose: `pre-migration-snapshot.ts` imports the native
+ * file-system and SQLite drivers, which cannot load under `bun test`. The
+ * decisions live here so tests can pin them without that boundary.
+ */
+
+/** Snapshot files are named `pre-migration-<stamp>.db`. */
+export const SNAPSHOT_PREFIX = 'pre-migration-';
+
+/** Snapshot files are named `pre-migration-<stamp>.db`. */
+export const SNAPSHOT_SUFFIX = '.db';
+
+/** Snapshots kept before migrations; older ones are pruned, best effort. */
+export const SNAPSHOTS_TO_KEEP = 3;
+
+/**
+ * Whether an upgrade should take a snapshot before migrating.
+ *
+ * Nothing pending means nothing to recover from, and nothing applied means
+ * a fresh install with no prior data worth protecting.
+ */
+export const shouldSnapshot = (
+	pendingCount: number,
+	appliedCount: number
+): boolean => pendingCount > 0 && appliedCount > 0;
+
+/**
+ * The snapshot names to delete, newest first kept.
+ *
+ * Only this module's snapshot names count; anything else in the directory
+ * is left alone. The newest `SNAPSHOTS_TO_KEEP` by descending name survive.
+ */
+export const snapshotsToPrune = (names: readonly string[]): string[] =>
+	names
+		.filter(
+			(name) =>
+				name.startsWith(SNAPSHOT_PREFIX) && name.endsWith(SNAPSHOT_SUFFIX)
+		)
+		.sort((left, right) => right.localeCompare(left))
+		.slice(SNAPSHOTS_TO_KEEP);
