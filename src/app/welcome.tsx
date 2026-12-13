@@ -30,6 +30,7 @@ const WelcomeScreen = () => {
 	const { data } = useSettings();
 	const [picked, setPicked] = useState<Appearance | null>(null);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
+	const [submitting, setSubmitting] = useState(false);
 	const appearance = picked ?? data?.appearance ?? 'system';
 
 	const handleChange = useCallback((value: string) => {
@@ -39,13 +40,18 @@ const WelcomeScreen = () => {
 	}, []);
 
 	const handleSubmit = useCallback(() => {
+		if (submitting) {
+			return;
+		}
+		setSubmitting(true);
 		try {
 			completeWelcome(database, { appearance });
 			setErrorMessage(null);
 		} catch (caught) {
+			setSubmitting(false);
 			setErrorMessage(welcomeErrorMessage(caught));
 		}
-	}, [appearance, database]);
+	}, [appearance, database, submitting]);
 
 	return (
 		<ScreenShell title={copy.welcome.title}>
@@ -79,7 +85,12 @@ const WelcomeScreen = () => {
 				</FormField>
 
 				<View>
-					<Button fullWidth onPress={handleSubmit}>
+					<Button
+						disabled={submitting}
+						fullWidth
+						loading={submitting}
+						onPress={handleSubmit}
+					>
 						{copy.welcome.cta}
 					</Button>
 				</View>
