@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * A tracked thing the person adds by hand.
@@ -20,6 +20,7 @@ export const items = sqliteTable(
 		updatedAt: text('updated_at').notNull(),
 	},
 	(table) => [
+		index('item_created_at_id_idx').on(table.createdAt, table.id),
 		uniqueIndex('item_name_unique').on(sql`${table.name} COLLATE NOCASE`),
 	]
 );

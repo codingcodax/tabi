@@ -56,4 +56,10 @@ export const MIGRATIONS: readonly Migration[] = [
 			'CREATE UNIQUE INDEX `item_name_unique` ON `item` ("name" COLLATE NOCASE)',
 		],
 	},
+	{
+		id: '0002_item_created_at_id_index',
+		statements: [
+			'CREATE INDEX `item_created_at_id_idx` ON `item` (`created_at`,`id`)',
+		],
+	},
 ];
