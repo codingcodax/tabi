@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
-import type { SeedTable } from './bundled-seed';
+import type { SeedDatabase, SeedTable } from './bundled-seed';
 import {
 	listTables,
 	SEED_META_KEYS,
@@ -28,7 +28,9 @@ const writeShippedSeed = (
 	fileName: string,
 	hash: string,
 	rows: readonly (readonly [string, string])[],
-	schema = SEED_SCHEMA_VERSION
+	schema = SEED_SCHEMA_VERSION,
+	stampedRowCount?: number | null,
+	extraTable = false
 ): string => {
 	const path = join(directory, fileName);
 	rmSync(path, { force: true });
@@ -36,13 +38,16 @@ const writeShippedSeed = (
 	client.exec(`
 		CREATE TABLE seed_meta (key text PRIMARY KEY NOT NULL, value text NOT NULL);
 		CREATE TABLE example_ref (code text PRIMARY KEY NOT NULL, label text NOT NULL);
+		${extraTable ? 'CREATE TABLE extra_ref (code text PRIMARY KEY NOT NULL, label text NOT NULL);' : ''}
 	`);
 	const insert = client.query(
 		'INSERT INTO seed_meta (key, value) VALUES (?, ?)'
 	);
 	insert.run(SEED_META_KEYS.schema, String(schema));
 	insert.run(SEED_META_KEYS.contentSha256, hash);
-	insert.run(SEED_META_KEYS.rowCount, String(rows.length));
+	if (stampedRowCount !== null) {
+		insert.run(SEED_META_KEYS.rowCount, String(stampedRowCount ?? rows.length));
+	}
 	const insertRow = client.query(
 		'INSERT INTO example_ref (code, label) VALUES (?, ?)'
 	);
@@ -78,6 +83,32 @@ const readRefRows = (
 			label: string;
 		}[]
 	).map((row) => [row.code, row.label]);
+
+/** Wraps a seed database, optionally failing ATTACH or DETACH statements. */
+const wrapWithStatementFailures = (
+	inner: SeedDatabase,
+	failures: { attach?: boolean; detach?: boolean }
+): { database: SeedDatabase; detachAttempts: () => number } => {
+	let detachAttempts = 0;
+	const database: SeedDatabase = {
+		all: (query) => inner.all(query),
+		run: (query) => {
+			const text = JSON.stringify(query);
+			if (text.includes('ATTACH DATABASE') && failures.attach) {
+				throw new Error('attach boom');
+			}
+			if (text.includes('DETACH')) {
+				detachAttempts += 1;
+				if (failures.detach) {
+					throw new Error('detach boom');
+				}
+			}
+			return inner.run(query);
+		},
+		transaction: (callback) => inner.transaction(callback),
+	};
+	return { database, detachAttempts: () => detachAttempts };
+};
 
 describe('syncBundledSeed', () => {
 	test('installs the shipped seed on a fresh target, keeping user rows', () => {
@@ -156,6 +187,109 @@ describe('syncBundledSeed', () => {
 		const target = openTarget('target-unstamped.db');
 
 		expect(() => syncBundledSeed(target.database, path, SEED_TABLES)).toThrow();
+		expect(readRefRows(target.database)).toEqual([['old', 'Old label']]);
+		target.client.close();
+	});
+
+	test('throws on an undeclared shipped table even when the hash matches, leaving the target untouched', () => {
+		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const target = openTarget('target-undeclared.db');
+		syncBundledSeed(target.database, shipped, SEED_TABLES);
+		const withExtra = writeShippedSeed(
+			'seed-extra.db',
+			'hash-v1',
+			[['a', 'Alpha']],
+			SEED_SCHEMA_VERSION,
+			undefined,
+			true
+		);
+
+		expect(() =>
+			syncBundledSeed(target.database, withExtra, SEED_TABLES)
+		).toThrow(/undeclared shipped tables \[extra_ref\]/u);
+		expect(readRefRows(target.database)).toEqual([['a', 'Alpha']]);
+		target.client.close();
+	});
+
+	test('throws on a declared table missing from the shipped seed', () => {
+		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const target = openTarget('target-missing-table.db');
+
+		expect(() =>
+			syncBundledSeed(target.database, shipped, [
+				...SEED_TABLES,
+				{ columns: ['id'], name: 'missing_ref' },
+			])
+		).toThrow(/missing from the seed \[missing_ref\]/u);
+		expect(readRefRows(target.database)).toEqual([['old', 'Old label']]);
+		target.client.close();
+	});
+
+	test('throws on a row count stamp mismatch and leaves the target untouched', () => {
+		const shipped = writeShippedSeed(
+			'seed-rowcount.db',
+			'hash-v1',
+			[['a', 'Alpha']],
+			SEED_SCHEMA_VERSION,
+			99
+		);
+		const target = openTarget('target-rowcount.db');
+
+		expect(() =>
+			syncBundledSeed(target.database, shipped, SEED_TABLES)
+		).toThrow(/row count mismatch: stamp says 99, shipped tables hold 1 rows/u);
+		expect(readRefRows(target.database)).toEqual([['old', 'Old label']]);
+		target.client.close();
+	});
+
+	test('throws when the row count stamp is missing', () => {
+		const shipped = writeShippedSeed(
+			'seed-no-rowcount.db',
+			'hash-v1',
+			[['a', 'Alpha']],
+			SEED_SCHEMA_VERSION,
+			null
+		);
+		const target = openTarget('target-no-rowcount.db');
+
+		expect(() =>
+			syncBundledSeed(target.database, shipped, SEED_TABLES)
+		).toThrow(/no row count stamp/u);
+		expect(readRefRows(target.database)).toEqual([['old', 'Old label']]);
+		target.client.close();
+	});
+
+	test('a DETACH failure never masks the primary error', () => {
+		const wrong = writeShippedSeed(
+			'seed-wrong.db',
+			'hash-wrong',
+			[['x', 'Xray']],
+			99
+		);
+		const target = openTarget('target-detach-mask.db');
+		const wrapped = wrapWithStatementFailures(target.database, {
+			detach: true,
+		});
+
+		expect(() => syncBundledSeed(wrapped.database, wrong, SEED_TABLES)).toThrow(
+			/expected 1/u
+		);
+		expect(wrapped.detachAttempts()).toBe(1);
+		expect(readRefRows(target.database)).toEqual([['old', 'Old label']]);
+		target.client.close();
+	});
+
+	test('an ATTACH failure surfaces without attempting a DETACH', () => {
+		const shipped = writeShippedSeed('seed-v1.db', 'hash-v1', [['a', 'Alpha']]);
+		const target = openTarget('target-attach-fail.db');
+		const wrapped = wrapWithStatementFailures(target.database, {
+			attach: true,
+		});
+
+		expect(() =>
+			syncBundledSeed(wrapped.database, shipped, SEED_TABLES)
+		).toThrow('attach boom');
+		expect(wrapped.detachAttempts()).toBe(0);
 		expect(readRefRows(target.database)).toEqual([['old', 'Old label']]);
 		target.client.close();
 	});

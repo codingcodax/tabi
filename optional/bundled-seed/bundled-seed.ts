@@ -114,6 +114,60 @@ const readInstalledHash = (database: SeedDatabase): string | null => {
 	}
 };
 
+/**
+ * Refuses a shipped seed whose user tables differ from the declared list, in
+ * either direction: an undeclared shipped table would be silently dropped,
+ * and a declared table missing from the seed cannot be copied at all.
+ */
+const assertShippedTablesMatchDeclared = (
+	database: SeedDatabase,
+	tables: readonly SeedTable[]
+): void => {
+	const shippedTables = listTables(database, SHIPPED_ALIAS).filter(
+		(name) => name !== SEED_META_TABLE
+	);
+	const declared = tables.map((table) => table.name);
+	const undeclared = shippedTables.filter((name) => !declared.includes(name));
+	const missing = declared.filter((name) => !shippedTables.includes(name));
+	if (undeclared.length > 0 || missing.length > 0) {
+		throw new Error(
+			`Bundled seed table mismatch: undeclared shipped tables [${undeclared.join(', ')}], declared tables missing from the seed [${missing.join(', ')}]`
+		);
+	}
+};
+
+/** Verifies the stamped row count against the actual shipped rows, before anything is copied. */
+const assertShippedRowCount = (
+	database: SeedDatabase,
+	tables: readonly SeedTable[],
+	rowCount: string | undefined
+): void => {
+	if (tables.length === 0) {
+		return;
+	}
+	if (rowCount === undefined || rowCount === '') {
+		throw new Error(
+			'The bundled seed carries no row count stamp; rebuild it with scripts/seed/build.ts'
+		);
+	}
+	const expected = Number(rowCount);
+	if (!Number.isInteger(expected) || expected < 0) {
+		throw new Error(`The bundled seed row count stamp is invalid: ${rowCount}`);
+	}
+	let total = 0;
+	for (const table of tables) {
+		const rows = database.all<{ count: number }>(
+			sql.raw(`SELECT COUNT(*) AS count FROM ${SHIPPED_ALIAS}.${table.name}`)
+		);
+		total += Number(rows[0]?.count);
+	}
+	if (total !== expected) {
+		throw new Error(
+			`Bundled seed row count mismatch: stamp says ${expected}, shipped tables hold ${total} rows`
+		);
+	}
+};
+
 /** Replaces every seeded table with the shipped rows, inside one transaction. */
 const replaceSeedTables = (
 	database: SeedDatabase,
@@ -160,8 +214,11 @@ const replaceSeedTables = (
  * The shipped database carries a `seed_meta` stamp (`seed.schema` must match
  * `expectedSchemaVersion`; `seed.content_sha256` identifies the content). A
  * missing or mismatched stamp throws: refusing to copy is always better than
- * copying half a seed. When the installed hash already matches the shipped
- * one, nothing runs and the result is `false`.
+ * copying half a seed. The shipped user tables must exactly match the
+ * declared list and the stamped row count must match the shipped rows —
+ * both are checked before the hash early-return, so config drift throws
+ * even when the hashes match. When the installed hash already matches the
+ * shipped one, nothing runs and the result is `false`.
  *
  * Returns whether the seed was installed or replaced.
  */
@@ -172,24 +229,49 @@ export const syncBundledSeed = (
 	expectedSchemaVersion: number = SEED_SCHEMA_VERSION
 ): boolean => {
 	assertTables(tables);
-	// The path is a bound parameter, never string-interpolated: a path with a
-	// quote in it attaches correctly instead of breaking the statement.
-	database.run(sql`ATTACH DATABASE ${shippedPath} AS shipped_seed`);
+	let attached = false;
+	let installed = false;
+	let primaryError: unknown;
+	let hasPrimaryError = false;
 	try {
+		// The path is a bound parameter, never string-interpolated: a path with a
+		// quote in it attaches correctly instead of breaking the statement.
+		database.run(sql`ATTACH DATABASE ${shippedPath} AS shipped_seed`);
+		attached = true;
 		const shipped = readShippedMeta(database, expectedSchemaVersion);
-		if (readInstalledHash(database) === shipped.contentSha256) {
-			return false;
+		assertShippedTablesMatchDeclared(database, tables);
+		assertShippedRowCount(database, tables, shipped.rowCount);
+		if (readInstalledHash(database) !== shipped.contentSha256) {
+			replaceSeedTables(
+				database,
+				tables,
+				shipped.contentSha256,
+				shipped.rowCount
+			);
+			installed = true;
 		}
-		replaceSeedTables(
-			database,
-			tables,
-			shipped.contentSha256,
-			shipped.rowCount
-		);
-		return true;
-	} finally {
-		database.run(sql`DETACH DATABASE shipped_seed`);
+	} catch (error) {
+		primaryError = error;
+		hasPrimaryError = true;
 	}
+	let detachError: unknown;
+	let hasDetachError = false;
+	if (attached) {
+		try {
+			database.run(sql`DETACH DATABASE shipped_seed`);
+		} catch (error) {
+			// A DETACH failure must never mask the primary error.
+			detachError = error;
+			hasDetachError = true;
+		}
+	}
+	if (hasPrimaryError) {
+		throw primaryError;
+	}
+	if (hasDetachError) {
+		throw detachError;
+	}
+	return installed;
 };
 
 /**
