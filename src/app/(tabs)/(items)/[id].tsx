@@ -65,17 +65,18 @@ const ItemDetailScreen = () => {
 		if (deleting) {
 			return;
 		}
-		const confirmed = await confirmAlert({
-			cancelLabel: copy.items.deleteConfirm.cancel,
-			confirmLabel: copy.items.deleteConfirm.confirm,
-			message: copy.items.deleteConfirm.body,
-			title: copy.items.deleteConfirm.title,
-		});
-		if (!confirmed) {
-			return;
-		}
 		setDeleting(true);
 		try {
+			const confirmed = await confirmAlert({
+				cancelLabel: copy.items.deleteConfirm.cancel,
+				confirmLabel: copy.items.deleteConfirm.confirm,
+				message: copy.items.deleteConfirm.body,
+				title: copy.items.deleteConfirm.title,
+			});
+			if (!confirmed) {
+				setDeleting(false);
+				return;
+			}
 			deleteItem(database, { id });
 			if (router.canGoBack()) {
 				router.back();
