@@ -15,7 +15,7 @@ import { settingsErrorMessage } from '@/components/settings-error-message';
 import { SettingsGroup } from '@/components/settings-group';
 import { copy } from '@/copy/es-mx';
 import { useDatabase } from '@/db/context';
-import { useSettings } from '@/db/hooks/use-settings';
+import { useSharedSettings } from '@/db/hooks/use-settings';
 import { APPEARANCES } from '@/db/schema/settings';
 import {
 	isAppearance,
@@ -31,7 +31,7 @@ import {
  */
 const SettingsScreen = () => {
 	const database = useDatabase();
-	const { data, retry, status } = useSettings();
+	const { data, retry, status } = useSharedSettings();
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const version = Constants.expoConfig?.version ?? copy.app.unknownVersion;
 

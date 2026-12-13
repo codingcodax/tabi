@@ -8,7 +8,7 @@ import { View } from 'react-native';
 import { InfoRow } from '@/components/info-row';
 import { ScreenScaffold } from '@/components/screen-scaffold';
 import { copy } from '@/copy/es-mx';
-import { useSettings } from '@/db/hooks/use-settings';
+import { useSharedSettings } from '@/db/hooks/use-settings';
 
 /** The Elementos tab, addressed by both groups so it resolves from Inicio. */
 const ITEMS_TAB_HREF: Href = '/(tabs)/(items)';
@@ -19,7 +19,7 @@ const ITEMS_TAB_HREF: Href = '/(tabs)/(items)';
  */
 const HomeScreen = () => {
 	const router = useRouter();
-	const { data } = useSettings();
+	const { data } = useSharedSettings();
 	const version = Constants.expoConfig?.version ?? copy.app.unknownVersion;
 	const appearance = data?.appearance ?? 'system';
 

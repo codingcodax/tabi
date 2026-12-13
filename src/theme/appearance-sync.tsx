@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { Uniwind } from 'uniwind';
 
-import { useSettings } from '@/db/hooks/use-settings';
+import { useSharedSettings } from '@/db/hooks/use-settings';
 
 /**
  * Applies the stored appearance preference to the whole shell.
@@ -16,7 +16,7 @@ import { useSettings } from '@/db/hooks/use-settings';
  * override a pinned theme until the live read lands.
  */
 export const AppearanceSync = () => {
-	const { data } = useSettings();
+	const { data } = useSharedSettings();
 	const appearance = data?.appearance;
 
 	useLayoutEffect(() => {

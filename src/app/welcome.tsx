@@ -11,7 +11,7 @@ import { ScreenShell } from '@/components/screen-shell';
 import { welcomeErrorMessage } from '@/components/welcome-error-message';
 import { copy } from '@/copy/es-mx';
 import { useDatabase } from '@/db/context';
-import { useSettings } from '@/db/hooks/use-settings';
+import { useSharedSettings } from '@/db/hooks/use-settings';
 import type { Appearance } from '@/db/schema/settings';
 import { APPEARANCES } from '@/db/schema/settings';
 import { completeWelcome } from '@/domain/welcome/complete-welcome';
@@ -27,7 +27,7 @@ import { completeWelcome } from '@/domain/welcome/complete-welcome';
  */
 const WelcomeScreen = () => {
 	const database = useDatabase();
-	const { data } = useSettings();
+	const { data } = useSharedSettings();
 	const [picked, setPicked] = useState<Appearance | null>(null);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);

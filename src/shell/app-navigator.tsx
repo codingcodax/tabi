@@ -1,6 +1,23 @@
+import type { ReactNode } from 'react';
+import { SettingsContext, useSettings } from '@/db/hooks/use-settings';
 import { DatabaseProvider } from '@/db/provider';
 import { ThemedNavigation } from '@/shell/themed-navigation';
 import { AppearanceSync } from '@/theme/appearance-sync';
+
+/**
+ * The shell's single settings subscription, shared by the appearance sync,
+ * the navigator gate and every screen. One attempt/retry serves all of
+ * them: a retry from any consumer also resets the shell reads.
+ */
+const SettingsProvider = ({ children }: { children: ReactNode }) => {
+	const settings = useSettings();
+
+	return (
+		<SettingsContext.Provider value={settings}>
+			{children}
+		</SettingsContext.Provider>
+	);
+};
 
 /**
  * Everything that depends on the SQLite driver: the open connection, the live
@@ -12,9 +29,11 @@ import { AppearanceSync } from '@/theme/appearance-sync';
  */
 const AppNavigator = () => (
 	<DatabaseProvider>
-		{/* Applies the stored appearance; renders nothing. */}
-		<AppearanceSync />
-		<ThemedNavigation />
+		<SettingsProvider>
+			{/* Applies the stored appearance; renders nothing. */}
+			<AppearanceSync />
+			<ThemedNavigation />
+		</SettingsProvider>
 	</DatabaseProvider>
 );
 

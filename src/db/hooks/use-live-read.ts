@@ -25,9 +25,7 @@ export type LiveReadView<TQuery> = {
  * rule. New entity hooks should build on this rather than copy it.
  * The caller memoizes `query`; wrappers shape `data` from `hasData`.
  */
-export const useLiveRead = <
-	TQuery extends Pick<AnySQLiteSelect, '_' | 'then'>,
->(
+export const useLiveRead = <TQuery extends Pick<AnySQLiteSelect, '_' | 'then'>>(
 	query: TQuery
 ): LiveReadView<TQuery> => {
 	const [attempt, setAttempt] = useState(0);

@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useThemeMode } from 'panelui-native/theme';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useCSSVariable } from 'uniwind';
 
 import { ErrorState } from '@/components/error-state';
@@ -53,6 +53,19 @@ export const ThemedNavigation = () => {
 		}
 	}, [background]);
 
+	// Memoized before the early returns so the theme identity is stable
+	// across renders that change nothing it reads; hooks order requires
+	// it here rather than below the gate branches.
+	const navigationTheme = useMemo(
+		() =>
+			buildNavigationTheme(
+				mode === 'dark' ? DarkTheme : DefaultTheme,
+				{ background, border, card, primary, text },
+				mode
+			),
+		[mode, background, card, text, border, primary]
+	);
+
 	const gate = resolveWelcomeGate({ status, welcomeCompleted });
 
 	if (gate === 'error') {
@@ -69,12 +82,6 @@ export const ThemedNavigation = () => {
 	if (gate === 'loading') {
 		return <LoadingState message={copy.states.loading} />;
 	}
-
-	const navigationTheme = buildNavigationTheme(
-		mode === 'dark' ? DarkTheme : DefaultTheme,
-		{ background, border, card, primary, text },
-		mode
-	);
 
 	return (
 		<ThemeProvider value={navigationTheme}>
