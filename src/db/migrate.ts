@@ -14,6 +14,11 @@ export const MIGRATION_TABLE = '__app_migrations';
  * Reading the pending set before applying anything is what lets a caller take a
  * safety snapshot of an existing database right before an upgrade. It is also
  * usable to count how many migrations have already been applied.
+ *
+ * Throws when the database records an applied migration that is not in the
+ * passed set, which means a newer build migrated this database. Refusing to
+ * boot surfaces recovery instead of silently running older code on a newer
+ * schema.
  */
 export const readPendingMigrations = (
 	database: Database,
@@ -29,6 +34,13 @@ export const readPendingMigrations = (
 			.all<{ id: string }>(sql.raw(`SELECT id FROM ${MIGRATION_TABLE}`))
 			.map((row) => row.id)
 	);
+	const pendingIds = new Set(pending.map((migration) => migration.id));
+	const unknown = [...applied].filter((id) => !pendingIds.has(id));
+	if (unknown.length > 0) {
+		throw new Error(
+			`Database has applied migrations not in the bundled set: ${unknown.join(', ')}. This database was migrated by a newer version; refusing to run older code on a newer schema.`
+		);
+	}
 	return pending.filter((migration) => !applied.has(migration.id));
 };
 

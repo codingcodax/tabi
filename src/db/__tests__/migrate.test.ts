@@ -106,6 +106,19 @@ describe('migrations', () => {
 		handle.close();
 	});
 
+	it('refuses a database with migrations newer than the bundled set', () => {
+		const handle = openTestDatabase();
+
+		handle.database.run(
+			sql`INSERT INTO ${sql.raw(MIGRATION_TABLE)} (id, applied_at) VALUES (${'0002_future'}, ${'2026-01-01T00:00:00.000Z'})`
+		);
+
+		expect(() => readPendingMigrations(handle.database)).toThrow('0002_future');
+		expect(() => applyMigrations(handle.database)).toThrow('0002_future');
+
+		handle.close();
+	});
+
 	it('rolls a failed migration back and recovers on retry without erasing data', () => {
 		const { cleanup, path } = createTestDatabaseFile();
 		const handle = openRawTestDatabase(path);
