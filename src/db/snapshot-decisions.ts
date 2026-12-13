@@ -16,6 +16,9 @@ export const SNAPSHOT_SUFFIX = '.db';
 /** Snapshots kept before migrations; older ones are pruned, best effort. */
 export const SNAPSHOTS_TO_KEEP = 3;
 
+/** Suffix appended to a snapshot name while it is still being written. */
+export const SNAPSHOT_TEMP_SUFFIX = '.tmp';
+
 /**
  * Whether an upgrade should take a snapshot before migrating.
  *
@@ -41,3 +44,13 @@ export const snapshotsToPrune = (names: readonly string[]): string[] =>
 		)
 		.sort((left, right) => right.localeCompare(left))
 		.slice(SNAPSHOTS_TO_KEEP);
+
+/**
+ * The in-progress name for a snapshot being written.
+ *
+ * Appending the temp suffix keeps the name out of the prune filter (it no
+ * longer ends with `SNAPSHOT_SUFFIX`), so a half-written file is never
+ * counted as a snapshot or evicts a valid one.
+ */
+export const temporarySnapshotName = (snapshotName: string): string =>
+	`${snapshotName}${SNAPSHOT_TEMP_SUFFIX}`;

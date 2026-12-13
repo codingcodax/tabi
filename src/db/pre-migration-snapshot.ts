@@ -9,6 +9,7 @@ import {
 	SNAPSHOT_SUFFIX,
 	shouldSnapshot,
 	snapshotsToPrune,
+	temporarySnapshotName,
 } from './snapshot-decisions';
 
 export { shouldSnapshot, snapshotsToPrune } from './snapshot-decisions';
@@ -71,13 +72,16 @@ const pruneSnapshots = (directory: Directory): void => {
  * A fresh install has no prior data and is skipped; only a database that has
  * already recorded migrations gets the recovery point. The snapshot is
  * database-only because the schema may still be older than the incoming
- * migrations. Best effort: a snapshot that cannot be written is warned about
- * and never blocks the upgrade, because the migrations themselves roll back
- * on failure. This function never throws.
+ * migrations. The bytes are written to a temporary sibling and renamed onto
+ * the final name, so the final name only ever appears whole. Best effort: a
+ * snapshot that cannot be written is warned about and never blocks the
+ * upgrade, because the migrations themselves roll back on failure. This
+ * function never throws.
  */
 export const snapshotBeforeMigrations = async (
 	handle: DatabaseHandle
 ): Promise<void> => {
+	let temporary: File | undefined;
 	try {
 		if (
 			!shouldSnapshot(
@@ -95,17 +99,28 @@ export const snapshotBeforeMigrations = async (
 
 		const bytes = captureConsistentDatabase(handle);
 		const stamp = new Date().toISOString().replace(/:/gu, '-');
-		const target = new File(
-			directory,
-			`${SNAPSHOT_PREFIX}${stamp}${SNAPSHOT_SUFFIX}`
-		);
-		if (target.exists) {
-			target.delete();
+		const targetName = `${SNAPSHOT_PREFIX}${stamp}${SNAPSHOT_SUFFIX}`;
+		const target = new File(directory, targetName);
+		temporary = new File(directory, temporarySnapshotName(targetName));
+		if (temporary.exists) {
+			temporary.delete();
 		}
-		await target.write(bytes);
+		await temporary.write(bytes);
+		await temporary.move(target, { overwrite: true });
+		temporary = undefined;
 
 		pruneSnapshots(directory);
 	} catch (warning) {
 		console.warn('Failed to write a pre-migration Tabi snapshot', warning);
+		try {
+			if (temporary?.exists) {
+				temporary.delete();
+			}
+		} catch (cleanupWarning) {
+			console.warn(
+				'Failed to remove a temporary pre-migration snapshot',
+				cleanupWarning
+			);
+		}
 	}
 };

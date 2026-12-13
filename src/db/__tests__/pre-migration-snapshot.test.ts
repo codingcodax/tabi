@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
-import { shouldSnapshot, snapshotsToPrune } from '@/db/snapshot-decisions';
+import {
+	shouldSnapshot,
+	snapshotsToPrune,
+	temporarySnapshotName,
+} from '@/db/snapshot-decisions';
 
 /** A snapshot file name with the given stamp, as written before an upgrade. */
 const snapshotName = (stamp: string): string => `pre-migration-${stamp}.db`;
@@ -53,5 +57,42 @@ describe('snapshotsToPrune', () => {
 		expect(
 			snapshotsToPrune([snapshotName('2024-01-01'), snapshotName('2024-01-02')])
 		).toEqual([]);
+	});
+
+	it('never counts an in-progress temporary snapshot toward the newest three', () => {
+		const names = [
+			snapshotName('2024-01-01'),
+			temporarySnapshotName(snapshotName('2024-01-05')),
+			snapshotName('2024-01-02'),
+			snapshotName('2024-01-03'),
+			temporarySnapshotName(snapshotName('2024-01-04')),
+		];
+
+		expect(snapshotsToPrune(names)).toEqual([]);
+	});
+
+	it('never returns a temporary snapshot for pruning', () => {
+		const temporary = temporarySnapshotName(snapshotName('2024-01-06'));
+		const names = [
+			snapshotName('2024-01-01'),
+			snapshotName('2024-01-02'),
+			snapshotName('2024-01-03'),
+			snapshotName('2024-01-04'),
+			temporary,
+		];
+
+		const prune = snapshotsToPrune(names);
+		expect(prune).toEqual([snapshotName('2024-01-01')]);
+		expect(prune).not.toContain(temporary);
+	});
+});
+
+describe('temporarySnapshotName', () => {
+	it('appends the temp suffix so the name escapes the snapshot filter', () => {
+		const temporary = temporarySnapshotName(snapshotName('2024-01-07'));
+
+		expect(temporary).toBe('pre-migration-2024-01-07.db.tmp');
+		expect(temporary.endsWith('.db')).toBe(false);
+		expect(snapshotsToPrune([temporary])).toEqual([]);
 	});
 });
