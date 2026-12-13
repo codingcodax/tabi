@@ -3,6 +3,7 @@ import {
 	appendFileSync,
 	readFileSync,
 	renameSync,
+	unlinkSync,
 	writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -181,11 +182,59 @@ export function readPackageVersion(
 	return packageJson.version;
 }
 
-/** Writes JSON through a temp sibling so a partial write never lands in place. */
-function writeJsonFile(path: string, value: unknown): void {
-	const tempPath = `${path}.${process.pid}.tmp`;
-	writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`);
-	renameSync(tempPath, path);
+/** Returns the temp sibling path staged next to `path` for an atomic write. */
+function tempSiblingPath(path: string): string {
+	return `${path}.${process.pid}.tmp`;
+}
+
+/** Best-effort removal of a staged temp file; a missing temp is not an error. */
+function removeStagedTemp(tempPath: string): void {
+	try {
+		unlinkSync(tempPath);
+	} catch {
+		// The rename may already have consumed the temp, or a directory may
+		// be sitting at the temp path blocking the write.
+	}
+}
+
+/** Writes `content` to a temp sibling of `path`, then renames it over `path`. */
+function writeTextFile(path: string, content: string): void {
+	const tempPath = tempSiblingPath(path);
+	writeFileSync(tempPath, content);
+	try {
+		renameSync(tempPath, path);
+	} catch (error) {
+		removeStagedTemp(tempPath);
+		throw error;
+	}
+}
+
+/**
+ * Computes the next manifest contents in memory from the raw originals, so a
+ * parse failure in either manifest throws before anything is written.
+ */
+function bumpedManifestContents(
+	version: string,
+	appJsonText: string,
+	packageJsonText: string
+): { next: AppVersion; appJsonContent: string; packageJsonContent: string } {
+	const next: AppVersion = { version, versionCode: versionCodeFor(version) };
+
+	const config = JSON.parse(appJsonText) as ExpoConfig;
+	const packageJson = JSON.parse(packageJsonText) as { version?: string };
+
+	config.expo = {
+		...config.expo,
+		version,
+		android: { ...config.expo?.android, versionCode: next.versionCode },
+	};
+	packageJson.version = version;
+
+	return {
+		next,
+		appJsonContent: `${JSON.stringify(config, null, 2)}\n`,
+		packageJsonContent: `${JSON.stringify(packageJson, null, 2)}\n`,
+	};
 }
 
 /**
@@ -197,22 +246,14 @@ export function writeAppVersion(
 	appJsonPath: string = defaultAppJsonPath,
 	packageJsonPath: string = defaultPackageJsonPath
 ): AppVersion {
-	const next: AppVersion = { version, versionCode: versionCodeFor(version) };
-
-	const config = JSON.parse(readFileSync(appJsonPath, 'utf8')) as ExpoConfig;
-	const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
-		version?: string;
-	};
-
-	config.expo = {
-		...config.expo,
+	const { next, appJsonContent, packageJsonContent } = bumpedManifestContents(
 		version,
-		android: { ...config.expo?.android, versionCode: next.versionCode },
-	};
-	packageJson.version = version;
+		readFileSync(appJsonPath, 'utf8'),
+		readFileSync(packageJsonPath, 'utf8')
+	);
 
-	writeJsonFile(appJsonPath, config);
-	writeJsonFile(packageJsonPath, packageJson);
+	writeTextFile(appJsonPath, appJsonContent);
+	writeTextFile(packageJsonPath, packageJsonContent);
 
 	return next;
 }
@@ -274,28 +315,83 @@ export type BumpPaths = {
 
 /**
  * Bumps the version in app.json and package.json and inserts the changelog
- * stub. Every file is read and validated in memory before anything is
- * written, so a malformed manifest leaves all three files untouched.
+ * stub. All three next contents are computed in memory from the captured raw
+ * originals, staged as temp siblings, then renamed over the originals. On
+ * any staging or rename failure, files already renamed are restored from
+ * their originals (also via temp + rename), staged temps are cleaned up, and
+ * the original error is rethrown — naming any file that could not be restored
+ * plus the `git checkout -- …` fallback. Renames across files are not
+ * crash-atomic against power loss; the git-clean precondition is what makes
+ * that checkout a reliable fallback for a half-renamed tree.
  */
 export function bumpReleaseVersion(
 	part: VersionPart,
 	paths: BumpPaths = {},
-	date: string = new Date().toISOString().slice(0, 10)
+	date: string = new Date().toISOString().slice(0, 10),
+	renameFile: (fromPath: string, toPath: string) => void = renameSync
 ): { current: AppVersion; next: AppVersion } {
 	const appJsonPath = paths.appJsonPath ?? defaultAppJsonPath;
 	const packageJsonPath = paths.packageJsonPath ?? defaultPackageJsonPath;
 	const changelogPath = paths.changelogPath ?? defaultChangelogPath;
 
+	const appJsonBefore = readFileSync(appJsonPath, 'utf8');
+	const packageJsonBefore = readFileSync(packageJsonPath, 'utf8');
+	const changelogBefore = readFileSync(changelogPath, 'utf8');
+
 	const current = readAppVersion(appJsonPath);
 	const nextVersion = bumpVersion(current.version, part);
-	const changelog = readFileSync(changelogPath, 'utf8');
-	const nextChangelog = insertChangelogStub(changelog, nextVersion, date);
+	const { next, appJsonContent, packageJsonContent } = bumpedManifestContents(
+		nextVersion,
+		appJsonBefore,
+		packageJsonBefore
+	);
+	const nextChangelog = insertChangelogStub(changelogBefore, nextVersion, date);
 
-	// Validates the manifests parse before any write lands.
-	JSON.parse(readFileSync(packageJsonPath, 'utf8')) as unknown;
+	const planned = [
+		{ path: appJsonPath, original: appJsonBefore, next: appJsonContent },
+		{
+			path: packageJsonPath,
+			original: packageJsonBefore,
+			next: packageJsonContent,
+		},
+		{ path: changelogPath, original: changelogBefore, next: nextChangelog },
+	].map((file) => ({ ...file, tempPath: tempSiblingPath(file.path) }));
+	const renamed = new Set<string>();
 
-	const next = writeAppVersion(nextVersion, appJsonPath, packageJsonPath);
-	writeFileSync(changelogPath, nextChangelog);
+	try {
+		for (const file of planned) {
+			writeFileSync(file.tempPath, file.next);
+		}
+		for (const file of planned) {
+			renameFile(file.tempPath, file.path);
+			renamed.add(file.path);
+		}
+	} catch (error) {
+		const unrestored: string[] = [];
+		for (const file of planned) {
+			try {
+				if (renamed.has(file.path)) {
+					writeFileSync(file.tempPath, file.original);
+					renameFile(file.tempPath, file.path);
+				}
+			} catch {
+				unrestored.push(file.path);
+			} finally {
+				removeStagedTemp(file.tempPath);
+			}
+		}
+		if (unrestored.length > 0) {
+			throw new Error(
+				`${(error as Error).message}; rollback could not restore ${unrestored.join(
+					', '
+				)}; run \`git checkout -- ${planned
+					.map((file) => file.path)
+					.join(' ')}\` to restore the files a bump rewrites`,
+				{ cause: error }
+			);
+		}
+		throw error;
+	}
 
 	return { current, next };
 }

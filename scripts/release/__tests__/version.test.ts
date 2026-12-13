@@ -1,5 +1,13 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -345,6 +353,109 @@ describe('bumpReleaseVersion', () => {
 				'2026-12-20'
 			)
 		).toThrow('bump the minor version');
+	});
+
+	test('leaves every file untouched when the changelog temp cannot be staged', () => {
+		const { appJsonPath, packageJsonPath, changelogPath } =
+			writeFixture(APP_0_1_0);
+		const appBefore = readFileSync(appJsonPath, 'utf8');
+		const packageBefore = readFileSync(packageJsonPath, 'utf8');
+		const changelogBefore = readFileSync(changelogPath, 'utf8');
+		const changelogTemp = `${changelogPath}.${process.pid}.tmp`;
+		mkdirSync(changelogTemp);
+
+		try {
+			expect(() =>
+				bumpReleaseVersion(
+					'patch',
+					{ appJsonPath, packageJsonPath, changelogPath },
+					'2026-12-20'
+				)
+			).toThrow();
+			expect(readFileSync(appJsonPath, 'utf8')).toBe(appBefore);
+			expect(readFileSync(packageJsonPath, 'utf8')).toBe(packageBefore);
+			expect(readFileSync(changelogPath, 'utf8')).toBe(changelogBefore);
+		} finally {
+			rmSync(changelogTemp, { recursive: true, force: true });
+		}
+		expect(
+			readdirSync(scratch).filter((name) => name.includes('.tmp'))
+		).toEqual([]);
+	});
+
+	test('restores every file when a rename fails mid-bump', () => {
+		const { appJsonPath, packageJsonPath, changelogPath } =
+			writeFixture(APP_0_1_0);
+		const appBefore = readFileSync(appJsonPath, 'utf8');
+		const packageBefore = readFileSync(packageJsonPath, 'utf8');
+		const changelogBefore = readFileSync(changelogPath, 'utf8');
+		let failed = false;
+		const renameOrThrow = (from: string, to: string) => {
+			if (to === packageJsonPath && !failed) {
+				failed = true;
+				throw new Error('injected rename failure');
+			}
+			renameSync(from, to);
+		};
+
+		expect(() =>
+			bumpReleaseVersion(
+				'patch',
+				{ appJsonPath, packageJsonPath, changelogPath },
+				'2026-12-20',
+				renameOrThrow
+			)
+		).toThrow('injected rename failure');
+		expect(readFileSync(appJsonPath, 'utf8')).toBe(appBefore);
+		expect(readFileSync(packageJsonPath, 'utf8')).toBe(packageBefore);
+		expect(readFileSync(changelogPath, 'utf8')).toBe(changelogBefore);
+		expect(
+			readdirSync(scratch).filter((name) => name.includes('.tmp'))
+		).toEqual([]);
+	});
+
+	test('names unrestored files when rollback fails, keeping the original error', () => {
+		const { appJsonPath, packageJsonPath, changelogPath } =
+			writeFixture(APP_0_1_0);
+		const packageBefore = readFileSync(packageJsonPath, 'utf8');
+		const changelogBefore = readFileSync(changelogPath, 'utf8');
+		const renameOrThrow = (from: string, to: string) => {
+			if (to === packageJsonPath) {
+				throw new Error('injected rename failure');
+			}
+			if (
+				to === appJsonPath &&
+				readFileSync(from, 'utf8').includes('"version": "0.1.0"')
+			) {
+				throw new Error('injected restore failure');
+			}
+			renameSync(from, to);
+		};
+		let caught: unknown;
+
+		try {
+			bumpReleaseVersion(
+				'patch',
+				{ appJsonPath, packageJsonPath, changelogPath },
+				'2026-12-20',
+				renameOrThrow
+			);
+		} catch (error) {
+			caught = error;
+		}
+
+		const { message } = caught as Error;
+
+		expect(message).toContain('injected rename failure');
+		expect(message).not.toContain('injected restore failure');
+		expect(message).toContain(appJsonPath);
+		expect(message).toContain('git checkout --');
+		expect(readAppVersion(appJsonPath).version).toBe('0.1.1');
+		expect(readFileSync(packageJsonPath, 'utf8')).toBe(packageBefore);
+		expect(readFileSync(changelogPath, 'utf8')).toBe(changelogBefore);
+		expect(
+			readdirSync(scratch).filter((name) => name.includes('.tmp'))
+		).toEqual([]);
 	});
 });
 
