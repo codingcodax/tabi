@@ -6,9 +6,10 @@ import { index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
  *
  * `note` is null when the person left it blank; the domain normalizes a
  * whitespace-only note to null so "no note" has exactly one stored shape.
- * Names are unique case-insensitively: the index at the bottom is the
- * database backstop, and the domain checks the folded name first so the
- * person gets a named error instead of a driver message.
+ * Names are unique case-insensitively: the domain checks the Unicode
+ * fold (NFC + lowercase) first so the person gets a named error instead
+ * of a driver message. The index at the bottom folds ASCII only
+ * (`COLLATE NOCASE`), so it is a partial backstop, not the full check.
  */
 export const items = sqliteTable(
 	'item',

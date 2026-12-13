@@ -85,6 +85,22 @@ describe('updateItem', () => {
 		handle.close();
 	});
 
+	it('allows re-casing and recomposing its own name', () => {
+		const handle = openTestDatabase();
+		const { itemId } = createItem(handle.database, { name: 'Jos\u00e9' });
+
+		updateItem(handle.database, {
+			id: itemId,
+			name: 'JOS\u00c9'.normalize('NFD'),
+		});
+
+		expect(readItem(handle.database, itemId)?.name.normalize('NFC')).toBe(
+			'JOS\u00c9'
+		);
+
+		handle.close();
+	});
+
 	it('refuses a name another Item already carries, whatever its case', () => {
 		const handle = openTestDatabase();
 		createItem(handle.database, { name: 'Passport' });

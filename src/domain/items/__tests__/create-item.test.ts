@@ -98,6 +98,71 @@ describe('createItem', () => {
 		handle.close();
 	});
 
+	it('refuses the NFD spelling of an existing NFC name', () => {
+		const handle = openTestDatabase();
+		const nfc = 'Jos\u00e9';
+		const nfd = nfc.normalize('NFD');
+		expect(nfd).not.toBe(nfc);
+		createItem(handle.database, { name: nfc });
+
+		expectItemError(
+			() => createItem(handle.database, { name: nfd }),
+			'duplicateItemName'
+		);
+		expect(readItems(handle.database)).toHaveLength(1);
+
+		handle.close();
+	});
+
+	it('refuses a legacy NFD row when the NFC spelling is created', () => {
+		const handle = openTestDatabase();
+		const nfd = 'Jos\u00e9'.normalize('NFD');
+		handle.database
+			.insert(items)
+			.values({
+				createdAt: '2024-03-01T10:00:00.000Z',
+				id: 'legacy-nfd',
+				name: nfd,
+				note: null,
+				updatedAt: '2024-03-01T10:00:00.000Z',
+			})
+			.run();
+
+		expectItemError(
+			() => createItem(handle.database, { name: 'Jos\u00e9' }),
+			'duplicateItemName'
+		);
+		expect(readItems(handle.database)).toHaveLength(1);
+
+		handle.close();
+	});
+
+	it('refuses an accented name whatever its case', () => {
+		const handle = openTestDatabase();
+		createItem(handle.database, { name: '\u00c1rbol' });
+
+		expectItemError(
+			() => createItem(handle.database, { name: '\u00e1rbol' }),
+			'duplicateItemName'
+		);
+		expect(readItems(handle.database)).toHaveLength(1);
+
+		handle.close();
+	});
+
+	it('stores an NFD name in NFC, preserving case and accents', () => {
+		const handle = openTestDatabase();
+		const nfd = 'Jos\u00c9'.normalize('NFD');
+
+		const { itemId } = createItem(handle.database, { name: nfd });
+
+		expect(readItem(handle.database, itemId)?.name).toBe('Jos\u00c9');
+		expect(readItem(handle.database, itemId)?.name).toBe(nfd.normalize('NFC'));
+		expect(readItem(handle.database, itemId)?.name).not.toBe(nfd);
+
+		handle.close();
+	});
+
 	it('is backstopped by the unique index on a folded name', () => {
 		const handle = openTestDatabase();
 		const { itemId } = createItem(handle.database, { name: 'Milk' });

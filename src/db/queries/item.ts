@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, ne } from 'drizzle-orm';
 
 import type { Database } from '@/db/database';
 import type { Item } from '@/db/schema/item';
@@ -29,3 +29,19 @@ export const readItems = (database: Database): Item[] =>
 /** Reads one Item directly, for synchronous callers and tests. */
 export const readItem = (database: Database, id: string): Item | undefined =>
 	itemQuery(database, id).get();
+
+/**
+ * Reads only `id` and `name` for the domain's duplicate-name check,
+ * excluding `exceptId` when one is given.
+ */
+export const readItemIdsAndNames = (
+	database: Database,
+	exceptId: string | null
+): Array<{ id: string; name: string }> =>
+	exceptId === null
+		? database.select({ id: items.id, name: items.name }).from(items).all()
+		: database
+				.select({ id: items.id, name: items.name })
+				.from(items)
+				.where(ne(items.id, exceptId))
+				.all();
