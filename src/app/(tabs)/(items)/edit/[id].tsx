@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert } from 'panelui-native/components/alert';
 import { Button } from 'panelui-native/components/button';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { ErrorState } from '@/components/error-state';
@@ -19,10 +19,13 @@ import { updateItem } from '@/domain/items/update-item';
 /**
  * The edit-Item form: the new screen's fields, prefilled from the Item.
  *
- * The draft is seeded exactly once, when the live read first delivers the
- * Item; later emissions from that same read never overwrite what the person
- * is typing. Until that first delivery the form is not rendered at all —
- * loading, a failed read and a missing Item each get their own state.
+ * The draft is seeded exactly once per Item id, when the live read first
+ * delivers that Item; later emissions from that same read never overwrite
+ * what the person is typing. If the route id changes on this mounted
+ * screen, the seed guard clears so the new Item seeds instead of the
+ * previous draft being submitted under the new id. Until that first
+ * delivery the form is not rendered at all — loading, a failed read and a
+ * missing Item each get their own state.
  */
 const EditItemScreen = () => {
 	const params = useLocalSearchParams<{ id: string }>();
@@ -37,17 +40,23 @@ const EditItemScreen = () => {
 	const [note, setNote] = useState('');
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
-	const [isPrefilled, setIsPrefilled] = useState(false);
-	const prefilledRef = useRef(false);
+	const [prefilledForId, setPrefilledForId] = useState<string | null>(null);
+
+	// Adjust during render so a new route id never shows the previous
+	// Item's seeded draft before the seed effect below runs.
+	if (prefilledForId !== null && prefilledForId !== id) {
+		setPrefilledForId(null);
+	}
 
 	useEffect(() => {
-		if (data && !prefilledRef.current) {
-			prefilledRef.current = true;
+		if (data && data.id === id && prefilledForId !== id) {
 			setName(data.name);
 			setNote(data.note ?? '');
-			setIsPrefilled(true);
+			setPrefilledForId(id);
 		}
-	}, [data]);
+	}, [data, id, prefilledForId]);
+
+	const isPrefilled = prefilledForId === id;
 
 	const goBack = useCallback(() => {
 		router.back();
