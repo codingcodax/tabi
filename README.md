@@ -78,6 +78,11 @@ Checklist for turning Tabi into your product (do it before the first tag; severa
 - [ ] `app_settings` table/columns in `src/db/schema/settings.ts` + migration `0000_initial` (only pre-release)
 - [ ] Copy language: `src/copy/es-mx.ts` module + strings (rename the file/imports if you switch language; keep error-map exhaustiveness)
 - [ ] `copy.app.name`, diagnostics strings, and `README`/`CHANGELOG` identity lines
+- [ ] Every other "Tabi" in `src/copy/es-mx.ts` beyond `copy.app.name`: `copy.app.placeholder`, `copy.settings.appearance.description`, `copy.states.loading`, `copy.welcome.title` — plus the `names the app` expectation in `src/copy/es-mx.test.ts`
+- [ ] Workflow identity literals in `.github/workflows/release.yml` + `dev-build.yml`: `tabi-v$VERSION.apk` (copy/upload/publish), `--title "Tabi $VERSION"`, release-notes/summary/`Released Tabi …` lines, `tabi-dev-apk` artifact name
+- [ ] `docs/release.md` identity: `tabi-vX.Y.Z.apk` references, `-R codingcodax/tabi` in `gh secret set` commands (→ your `owner/repo`), keystore alias `tabi` + `CN=Tabi, …` (+ `ANDROID_KEY_ALIAS=tabi` example)
+- [ ] `AGENTS.md` identity: issue tracker `codingcodax/tabi` + `codingcodax/` branch prefix
+- [ ] Sweep clean: `grep -rni "tabi\|codingcodax" .github/workflows src/copy/es-mx.ts src/copy/es-mx.test.ts docs/release.md AGENTS.md` — no hits after rename except generic template prose you deliberately keep
 - [ ] Release keystore + secrets per [docs/release.md](docs/release.md) (alias name shows up there and in workflows)
 
 ## Releases (summary)

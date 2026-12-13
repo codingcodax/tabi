@@ -51,8 +51,8 @@ Evidence from the template's Phase 6 (docs + optional seed) run, 2026-12-12. Aut
 | Theme persistence on device                  | ⏳ Pending           | Settings domain + sync logic tested; visual persistence not yet seen on device                                                                                                          |
 | Items CRUD in airplane mode                  | ⏳ Pending           | Domain/hook/query layers tested against real SQLite; on-device airplane-mode pass pending                                                                                               |
 | EAS development build                        | ⏳ Pending           | `eas.json` development profile defined; no EAS build run yet (needs `eas init` + Expo account)                                                                                          |
-| First GitHub tag release smoke               | ⏳ Pending           | `release:check v0.1.0` passes locally; no `v0.1.0` tag pushed, keystore ceremony (docs/release.md) still to complete                                                                    |
+| On-device first-release smoke                | ⏳ Pending           | `release:check v0.1.0` passes; tag `v0.1.0` pushed (`fef7177` "docs: add guides, agent files and optional bundled-seed module", `git ls-remote origin`); device install pending         |
 
 ## Status
 
-Template gates are green in build and the optional seed module is unit-verified. Everything that needs a phone — first boot, upgrade, recovery, airplane-mode CRUD, theme persistence, EAS dev build, and the first tagged release — is honestly **Pending** above until someone runs it on a device and replaces the row with evidence.
+Template gates are green in build and the optional seed module is unit-verified. Everything that needs a phone — first boot, upgrade, recovery, airplane-mode CRUD, theme persistence, EAS dev build, and the on-device first-release smoke (tag `v0.1.0` pushed; device install still pending) — is honestly **Pending** above until someone runs it on a device and replaces the row with evidence.

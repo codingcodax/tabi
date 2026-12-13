@@ -24,10 +24,18 @@ Single-context repo:
 │   │   ├── 0001-offline-sqlite-source-of-truth.md
 │   │   ├── 0002-hand-written-migrations.md
 │   │   └── 0003-gh-actions-releases-eas-dev-builds.md
+│   ├── agents/
 │   ├── architecture.md
 │   ├── development.md
 │   ├── release.md
 │   └── verification.md
+├── optional/
+│   └── bundled-seed/
+├── plugins/
+├── scripts/
+│   ├── db/
+│   ├── release/
+│   └── seed/
 └── src/
 ```
 

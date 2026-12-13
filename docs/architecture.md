@@ -49,7 +49,7 @@ app routes ──► components ──► db/hooks ──► db/queries ──�
 | Copy              | `src/copy/es-mx.ts`     | Every user-facing string; error maps are `satisfies Record<Code \| 'unexpected', string>`.                                                                        |
 | Theme             | `src/theme/`            | `tokens.css` (single colour source), appearance sync, navigation theme, contract tests.                                                                           |
 | Navigation tables | `src/navigation/`       | Declarative tab/route tables consumed by layouts.                                                                                                                 |
-| Scripts           | `scripts/`              | Build-time CLIs (`db/generate-ddl.ts`, `release/version.ts`, `seed/build.ts`); typechecked and tested like app code.                                              |
+| Scripts           | `scripts/`              | Build-time CLIs (`db/generate-ddl.ts`, `release/version.ts`, `release/changelog-section.ts`, `seed/build.ts`); typechecked and tested like app code.              |
 | Plugins           | `plugins/`              | Expo config plugins (Android release signing). Native trees are prebuild output — never edit them.                                                                |
 
 ## Data invariants (don't "simplify" these away)

@@ -72,7 +72,7 @@ Cheaper to read than to rediscover. These shapes are load-bearing across the tem
 
 ## Tests
 
-- `bun:test`, `describe` + `test` (this repo does not use `it`). Colocated: `<module>.test.ts` beside the module, or `__tests__/` beside the feature. Run one file with `bun test src/domain/items/create-item.test.ts`.
+- `bun:test`, `describe` + `test` (this repo does not use `it`). Colocated: `<module>.test.ts` beside the module, or `__tests__/` beside the feature. Run one file with `bun test src/domain/items/__tests__/create-item.test.ts`.
 - Real SQLite, not mocks: `bun:sqlite` through the same Drizzle shape the app opens (`src/db/__tests__/support/test-database.ts`); `:memory:` for throwaway databases, temp files when the boot path needs a real file. Close and remove in `afterAll`.
 - `describe` names the module or behaviour; `test` is a sentence naming an observable outcome.
 - Fast/slow split: `bun run verify:fast` is lint + types (no tests); `bun run verify` adds the full suite. There is no component-test stack — React work is verified by running the app (see `docs/verification.md`).

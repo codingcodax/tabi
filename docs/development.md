@@ -26,7 +26,7 @@ bun install
 bun run dev           # Metro dev server
 bun run dev:android   # Metro, opened on the connected Android device
 bun run verify        # gate before committing: check + typecheck + bun test
-bun test src/domain/items/create-item.test.ts   # one test file
+bun test src/domain/items/__tests__/create-item.test.ts   # one test file
 bun run db:check      # migration drift test only
 ```
 
